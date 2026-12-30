@@ -2,6 +2,39 @@
 
 > 只记落地的东西。未发版（无 commit / tag / 部署）时写里程碑与日期。
 
+## 项目说明 + MIT 开源许可（2026-12-30）
+
+按用户要求更新「项目说明」，写明：这是一个**类图书整理游戏**，**仅用于学习交流**，以 **MIT 许可证**开源，由 **Minimax m4** 与 **DeepSeek V4.1 Flash 1214** 联合制作。
+
+- 改动：`README.md` 开头加「项目说明」一段、末尾加「许可与制作」一节；新增 `LICENSE`（MIT，Copyright (c) 2026 dongxu_liu）；`package.json` 加 `"license": "MIT"` 并更新 `description`；面板项目描述与 gitee 仓库简介同步。
+- 未动代码 / 产物 / 线上页面（线上仍是 v0.9.1）；v0.9.2 代码改动仍未 commit、未发版。
+
+## v0.9.2 幽灵打工不再抢镜头 + 面朝货架 + 玩家步数（2026-12-30，未发版）
+
+用户 2026-12-30 15:20 提的 3 条，全部实现并在内置浏览器实开验收。**没有 commit、没有 tag、没有部署**——线上仍是 v0.9.1。产物 5.58 MB（sha256 `296c8699ce3d5a4c1bdf81e60f02c5eb382332b6f5f4791d3ee9902b7b162be9`）。
+
+**需求 → 改法**
+
+| # | 需求 | 改法 |
+|---|---|---|
+| ① | 使用幽灵打工时镜头不要跟着幽灵走；放技能后幽灵直接开始干活、清空玩家手里的唱片，玩家可以继续干别的 | `skills.js`：删 `ghostView()` / `ghostAnchor`；`castGhost()` 当场把挑中的手牌从手牌栈拿走（`hand.remove` + `hud.setHand`，手牌立刻清空），`launchGhost` 的 fromHand 不再从手牌取；`main.js`：删 `ghostCam` 与幽灵镜头分支（镜头始终玩家视角），`actions.setEnabled(!demo.running)`（幽灵干活期间玩家可走动 / 拾取 / 摆放 / 用技能）；`config.js` 删 `SPIRIT.view` |
+| ② | 幽灵干活时面朝货架 | `spirit.js` 新增 `setFacingYaw(yaw)` / `facingYaw`：非 null 时 `mesh.rotation.y` 用固定角，null 跟镜头；`appear` / `hide` 复位 null；`skills.js` 在 `launchGhost` 按目标槽位面法线算 `atan2(-face.n[0], -face.n[2])`（本地 +Z 指向货架），`castGhost` 出现那刻就朝第一个货架 |
+| ③ | 记录玩家步数并显示在结算面板上 | `config.js` `PLAYER.stepLen = 0.65`（米 / 步）；`main.js` 在正常游玩块里按 `player.state` 水平位移累计 `walkDist`（演示 / 暂停 / 开场 / 通关不算），`resetWorld` / `loadSave` 清零（resetWalk 放在 setPose 之后）；`settleRows()` 新增一行「步数 = N 步（走了 M 米）」（第 4 行，木板变 13 行）；`__rsr.walk` 暴露 `{ dist, steps }` |
+
+**我定的**：步长 0.65 m/步、步数 = floor(累计水平路程 / 0.65)（贴墙蹭路也算）；结算显示「N 步（走了 M 米）」；步数不存档（读档 / 重开清零，按当前会话）；手牌被幽灵拿走时 `state` 保持 IN_HAND 直到落地（由 `transit` 标记），强制存档 `flushGhost` 把排队中（已不在手牌）的手牌直接放回原位、正在飞的那张走 `landGhost`；排队期间槽位被玩家占了 → 手里放得下就塞回手里、手牌满就落回脚边；`landGhost` 落地失败补上 `state[r] = GROUND`（以前玩家被冻结碰不到，现在玩家能同时占槽位）。
+
+**验证**（内置浏览器实开，`?debug=1` 固定一个 URL；逐项数值见 `docs/PRD.md` §19）
+
+- 脚本：`tools/verify-v093-a.js`（步数 / 放技能清手牌 / 不抢镜头 / 玩家能动 / 面朝货架 / flushGhost 兜底）、`tools/shot-v093.js`（背后 / 侧面实拍，存 `tools/out/v093-ghost-facing-shelf.jpg` / `v093-ghost-side.jpg`）；更新 `verify-v091-a.js` / `-c.js`（幽灵镜头断言改成「不抢镜头」）、`verify-v092-b.js`（木板用例 13 行含步数）、`verify-v092-c.js`（先按住 W 走 0.7 s，验「步数 = 3 步（走了 2 米）」）。
+- 步数：按住 W 1 s → 走 2.885 m（净位移 2.81 m，沿路微滑）、4 步；`startNew` 后 0 / 0。
+- 放技能瞬间：手牌 2 → 0（HUD「手牌 0 / 10 …」）、`skills.ghostView` 不存在；相机在玩家（offPlayer 0、y 1.6）。
+- 幽灵干活期间：按住 W 走 1.6 m（旧版被冻结）、还能捡地上的唱片（手牌 0 → 1）；4 张（2 手牌 + 2 地面）全归位 ok 0 → 4、两张手牌 `state` → 2。
+- 面朝货架：26 个干活采样 `mesh.rotation.y` 与货架朝向 `atan2(-n.x, -n.z)` 误差 0°（两块不同朝向货架：−3.1416 / 0），与镜头朝向夹角最小 77.3°。
+- flushGhost：手里 2 张 → 放技能 0.4 s 后 `requestSave(true)` → 手牌仍 0、`ok` +2、states [2,2]、`ghostBusy=false`、幽灵收起。
+- 回归：`verify-v092-a/b/c`（六档视口 `problems: []`、13 行木板全部刻出）、`verify-v091-a/c/d` 全过；`check-globals` 退出码 0；控制台 0 条。
+
+**没做 / 留到后面**：没有 commit、没有 tag、没有部署（线上仍是 v0.9.1）；步数不进存档；真机触屏未验（沿用旧结论）。
+
 ## v0.9.1 追评：幽灵打工优化、幽灵重塑、暂停面板 tab 化、通关庆祝与结算（2026-12-30，已随 v0.9.1 发版）
 
 用户 2026-12-30 下午提的 10 条，全部实现并在内置浏览器实开验收；幽灵新造型另请独立监工（verifier agent）读图审核通过。**2026-12-30 随 `v0.9.1` 一起发版**（此前未提交；与同日的「技能改名 / 光柱边框」两批一起上线）。产物 5.58 MB（sha256 `7d5b8537dc6b0ccf4199c1128be44d6877914d1eac468cd5bcf86d043941809f`）。

@@ -7,7 +7,7 @@
 //     手里没有唱片也能放；目标槽位被占的那张跳过；幽灵归位的唱片照常计入专辑完成 → 经验。
 // 技能点来自玩家等级（v0.8.0）：每升 1 级给 1 点，points = (等级 − 1) − 已用点数。
 
-import { SKILLS, HAND, DEMO, SPIRIT } from '../config.js';
+import { SKILLS, HAND, DEMO } from '../config.js';
 import { GROUND, IN_HAND, SLOT_OK } from './state.js';
 import { targetGranularity } from '../gfx/highlight.js';
 import { encodeBytes, decodeUint8 } from '../util/base64.js';
@@ -36,8 +36,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
   const ghostJobs = []; // { r, fromHand }
   let ghostGap = 0;
   let ghostFlying = 0;
-  let ghostSlot = -1; // 最近一次起飞的唱片要去的槽位（幽灵打工镜头朝哪边看；v0.9.1）
-  const ghostAnchor = new Float32Array(3); // 小幽灵这次要悬停的位置（槽位正前方，v0.9.1 镜头站在它身后）
+  let ghostSlot = -1; // 最近一次起飞的唱片要去的槽位（落地后小幽灵停到它前面；v0.9.1）
   let ghostCur = -1; // 正在被幽灵归位的那张唱片（v0.9.1 追评：一张一张来，小幽灵跟着它、蓝框套着它）
   // 技能使用次数（v0.9.1 追评：通关结算用）
   const uses = { hint1: 0, hint2: 0, summon: 0, ghost: 0 };
@@ -235,7 +234,9 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       slots.setSlot(r, 'ok');
       if (res.albumChanged) slots.setDone(res.album, shelf.isDone(res.album));
     } else {
-      // 飞行途中槽位被别人占了：放回地上（用当前渲染位姿），别让这张唱片凭空消失
+      // 飞行途中槽位被别人（玩家 / 另一张）占了：放回地上（用当前渲染位姿），别让这张唱片凭空消失
+      // v0.9.2：state 也要改回地面（以前玩家被冻结不会遇到；现在玩家能同时占槽位）
+      state[r] = GROUND;
       records.poseOf(r, tmp);
       physics.drop(r, tmp, 0, 0, 0);
     }
@@ -245,19 +246,24 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
   /** 起飞一张：沿演示模式那条折线飞进正确槽位 */
   function launchGhost(job) {
     const r = job.r;
-    // 排队期间玩家可能已经把它捡走 / 摆走 / 丢下：不符合就跳过这一张
+    // 排队期间玩家可能已经把它摆走 / 或把别的唱片放进了它的槽位：这张跳过
     if (!shelf.isEmpty(r)) {
       transit[r] = 0;
+      if (job.fromHand) {
+        // v0.9.2：手牌在放技能那一刻就被幽灵拿走了——槽位被占的这张塞回玩家手里（手牌满了就落回脚边）
+        if (hand.push(r)) {
+          hud.setHand(hand);
+        } else {
+          const a = actions.handAnchor();
+          state[r] = GROUND;
+          physics.drop(r, a, 0, 0, 0);
+        }
+      }
       return false;
     }
     let start;
     if (job.fromHand) {
-      if (!hand.has(r)) {
-        transit[r] = 0;
-        return false;
-      }
-      hand.remove(r);
-      hud.setHand(hand);
+      // v0.9.2：手牌已经在 castGhost 里拿走（手牌立刻清空）；从这里起飞时从玩家当前手上位置出手
       start = Float32Array.from(actions.handAnchor());
     } else {
       if (state[r] !== GROUND) {
@@ -284,12 +290,11 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     ghostCur = r;
     flights.startPath(r, start, pts, DEMO.fracs, SKILLS.ghostFlySec, () => landGhost(r), DEMO.rotEnd);
     if (spirit) {
-      // 小幽灵跟着这一张飞到目标槽位正前方
+      // 小幽灵跟着这一张飞到目标槽位正前方；干活时面朝货架（本地 +Z 指向货架里面 = -face.n）
       const fp = frontPose(r, DEMO.frontDist + 0.25, y + 0.18, tmp);
       spirit.setTarget(fp[0], fp[1], fp[2]);
-      ghostAnchor[0] = fp[0];
-      ghostAnchor[1] = fp[1];
-      ghostAnchor[2] = fp[2];
+      const face = layout.faces[layout.slotFace[r]];
+      spirit.setFacingYaw(Math.atan2(-face.n[0], -face.n[2]));
     }
     return true;
   }
@@ -350,46 +355,30 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       say('没有可以归位的唱片');
       return false;
     }
+    // v0.9.2：手牌当场就交给幽灵（手牌立刻清空，玩家可以马上捡别的、干别的）；不冻结玩家、不抢镜头
+    let handTaken = 0;
     for (const p of picked) {
       transit[p.r] = 1;
+      if (p.fromHand) {
+        hand.remove(p.r);
+        handTaken++;
+      }
       ghostJobs.push(p);
     }
+    if (handTaken > 0) hud.setHand(hand);
     ghostGap = 0;
     cdMax.ghost = cd.ghost = ghostCd();
     if (spirit) {
       const a = actions.handAnchor();
       spirit.appear(a[0], a[1], a[2]);
+      // 一出现就面朝第一个要去的货架
+      const f0 = layout.faces[layout.slotFace[picked[0].r]];
+      spirit.setFacingYaw(Math.atan2(-f0.n[0], -f0.n[2]));
     }
     const handCount = picked.filter((p) => p.fromHand).length;
     say(handCount > 0 ? `幽灵打工：手里 ${handCount} 张 + 地上 ${picked.length - handCount} 张` : `幽灵打工：地上 ${picked.length} 张`);
     uses.ghost++;
     return true;
-  }
-
-  /**
-   * 幽灵打工镜头（v0.9.1）：小幽灵在场时镜头该站哪、该看哪。
-   *   · 位置 = 小幽灵的停靠点（目标槽位正前方）再往店里退 SPIRIT.view.back 米、抬高 up（夹在 minY / maxY）——
-   *     小幽灵横穿店铺的速度很快（3.2 /s 的 lerp），镜头追它的瞬时位置永远落后；站在它要落脚的槽位前就稳了。
-   *   · 视线 = 小幽灵此刻的实际位置（看它飞过来、干活）。
-   *   · cut = true：开始那一帧直接切过去（「镜头切到幽灵附近」），之后跟着平滑移动。
-   * 幽灵不在了返回 null（镜头交还玩家）。
-   */
-  function ghostView() {
-    if (!spirit || !spirit.holding || ghostSlot < 0) return null;
-    const v = SPIRIT.view;
-    const p = spirit.position;
-    const face = layout.faces[layout.slotFace[ghostSlot]];
-    return {
-      px: ghostAnchor[0] + face.n[0] * v.back,
-      py: Math.min(v.maxY, Math.max(v.minY, ghostAnchor[1] + v.up)),
-      pz: ghostAnchor[2] + face.n[2] * v.back,
-      lx: p.x,
-      ly: p.y,
-      lz: p.z,
-      posRate: v.posRate,
-      lookRate: v.lookRate,
-      cut: true,
-    };
   }
 
   /** 给某个技能加 1 级；点数不够或已满级返回 false */
@@ -455,8 +444,10 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     castGhost,
     /** 幽灵正在忙（有排队或正在飞的） */
     ghostBusy,
-    /** 幽灵打工镜头（v0.9.1）：幽灵在场时镜头该站哪 / 该看哪；不在场返回 null */
-    ghostView,
+    /** 幽灵这一趟要去的槽位（-1 = 没有；v0.9.2 起只给验收用——镜头不再跟着幽灵） */
+    get ghostTarget() {
+      return ghostSlot;
+    },
     /** 本局四个技能各用了多少次（v0.9.1 追评：结算界面用） */
     uses,
     /** 某张唱片是否已被幽灵接手（演示 / 其它技能要跳过它） */
@@ -464,7 +455,22 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     /** 强制把幽灵正在飞的那几张立刻落位、清掉队列（强制存档前调用，保证存档里没有半空的唱片） */
     flushGhost() {
       const list = ghostJobs.splice(0, ghostJobs.length);
-      for (const job of list) transit[job.r] = 0; // 还没起飞的：原样留在手里 / 地上
+      for (const job of list) {
+        const r = job.r;
+        transit[r] = 0; // 还没起飞的
+        if (!job.fromHand) continue; // 地上的原样留在地上
+        // v0.9.2：手里的在放技能时就被拿走了（不在手牌里）——直接放回原位，存档里不能留半空的唱片
+        const p = slotPose(r, new Float32Array(7));
+        records.setPose(r, p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+        const res = shelf.place(r, r);
+        if (res) {
+          slots.setSlot(r, 'ok');
+          if (res.albumChanged) slots.setDone(res.album, shelf.isDone(res.album));
+        } else {
+          state[r] = GROUND;
+          physics.drop(r, p, 0, 0, 0);
+        }
+      }
       if (ghostFlying > 0) {
         for (let r = 0; r < n; r++) {
           if (!transit[r]) continue;
@@ -477,6 +483,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       ghostCur = -1;
       if (spirit) spirit.hide();
       if (highlight) highlight.hideGhostTarget();
+      refreshProgress();
     },
     /**
      * 演示模式开关（M6）：开着时技能不可用、按钮显示为不可用；

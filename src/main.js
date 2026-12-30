@@ -167,8 +167,17 @@ async function boot() {
   let demo = null;
   let panelNote = ''; // 暂停面板里「存档」区的一句话结果（面板开着时短提示被遮罩盖住）
   const demoCam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, init: false }; // 演示模式镜头跟随的平滑状态（v0.8.0）
-  const ghostCam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, init: false }; // 幽灵打工镜头跟随的平滑状态（v0.9.1）
   let finale = null; // 通关庆祝与结算（v0.9.1 追评）
+  // 步数（v0.9.2）：按玩家的水平走位累计，每 PLAYER.stepLen 米算 1 步（只在正常游玩时累计；演示 / 暂停 / 开场不算）
+  let walkDist = 0;
+  let lastWalkX = 0;
+  let lastWalkZ = 0;
+  const steps = () => Math.floor(walkDist / PLAYER.stepLen);
+  function resetWalk() {
+    walkDist = 0;
+    lastWalkX = player.state.x;
+    lastWalkZ = player.state.z;
+  }
 
   /** 某档难度下有哪几套布局（全局下标）；只有地震有 2 套，所以只有它能「换一批」 */
   const layoutsOf = (id) => LAYOUTS.map((l, i) => (l.difficulty === id ? i : -1)).filter((i) => i >= 0);
@@ -438,6 +447,7 @@ async function boot() {
     }
     save.setLastSlot(target); // 读了哪个槽，哪个槽就是「最近使用」
     elapsedMs = d.elapsedMs;
+    resetWalk();
     sinceSave = 0;
     placeDirtyAt = -1;
     lastShelfKey = shelf.stats.ok + shelf.stats.bad;
@@ -472,6 +482,7 @@ async function boot() {
     lastShelfKey = 0;
     retryIn = 0;
     player.setPose(PLAYER.start.x, PLAYER.start.z, Math.atan2(PLAYER.start.x, PLAYER.start.z), 0);
+    resetWalk(); // 出生点的瞬移不算步数（要在 setPose 之后清零）
     hud.setHand(hand);
     hud.setProgress({ ok: 0, bad: 0, total: catalog.recordCount });
   }
@@ -495,6 +506,7 @@ async function boot() {
       { k: '用时', v: formatElapsed(elapsedMs) },
       { k: '难度', v: difficultyLabel() },
       { k: '完成', v: `${shelf.stats.ok} / ${total} 张 · ${catalog.albums.length} 个专辑` },
+      { k: '步数', v: `${steps()} 步（走了 ${Math.round(walkDist)} 米）` },
       { k: '等级', v: `Lv ${snap.level}` },
       { k: '技能使用', v: `共 ${uses} 次` },
       { k: '· 高亮唱片', v: `${u.hint1} 次` },
@@ -662,6 +674,9 @@ async function boot() {
     get elapsedMs() {
       return elapsedMs;
     },
+    get walk() {
+      return { dist: walkDist, steps: steps() };
+    },
     get started() {
       return started;
     },
@@ -744,23 +759,16 @@ async function boot() {
         // 通关庆祝（v0.9.1 追评）：镜头绕店 → 小幽灵礼花 → 木板结算；玩家 / 动作 / 技能 / 计时全停
         finale.update(dt);
       } else {
-        // 镜头接管（v0.9.1）：演示模式看目标槽位；幽灵打工看小幽灵；都没有就回到玩家视角
+        // 镜头接管（v0.9.1 演示模式；v0.9.2 起幽灵打工不再抢镜头：镜头一直是玩家视角）
         const demoOn = demo.running;
         const demoV = demoOn ? demo.view() : null;
-        const ghostV = demoOn ? null : skills.ghostView();
         if (demoV) {
           applyCineView(dt, demoV, demoCam);
-          ghostCam.init = false;
-        } else if (ghostV) {
-          applyCineView(dt, ghostV, ghostCam);
-          demoCam.init = false;
         } else if (demoOn) {
           // 演示进行中、但这一帧没有正在处理的那张（两张之间的 50 ms 空隙）：镜头停在原地，
           // 不能落进「回到玩家视角」那一支，否则每张唱片之间都会闪回玩家画面一帧
-          ghostCam.init = false;
         } else {
           demoCam.init = false;
-          ghostCam.init = false;
           player.update(dt, inp);
           player.apply();
           gfx.camera.updateMatrixWorld();
@@ -768,7 +776,7 @@ async function boot() {
         demo.update(dt); // M6：演示自己推进（一张落地后再起飞下一张）
         if (demoWas && !demo.running) requestSave(false); // 演示停下来（或跑完）就把进度存一份
         demoWas = demo.running;
-        actions.setEnabled(!demo.running && !ghostV); // 镜头被接管期间不能拾取 / 摆放 / 取回 / 丢弃 / 轮换
+        actions.setEnabled(!demo.running); // 只有演示期间不能拾取 / 摆放 / 取回 / 丢弃 / 轮换（幽灵打工不冻结玩家，v0.9.2）
         actions.update(dt, inp);
         if (inp.skill === 1) skills.castHint1(); // 演示期间技能自己会拒绝并给提示
         else if (inp.skill === 2) skills.castHint2();
@@ -783,6 +791,16 @@ async function boot() {
         if (!demo.running) {
           // 计时（只在暂停面板里显示）与自动保存；演示期间不计时、不自动存
           elapsedMs += dt * 1000;
+          // 步数（v0.9.2）：按玩家的水平位移累计（被墙挡住 / 站桩不动都不算）
+          {
+            const mx = player.state.x - lastWalkX;
+            const mz = player.state.z - lastWalkZ;
+            if (mx !== 0 || mz !== 0) {
+              walkDist += Math.hypot(mx, mz);
+              lastWalkX = player.state.x;
+              lastWalkZ = player.state.z;
+            }
+          }
           sinceSave += dt;
           const key = shelf.stats.ok + shelf.stats.bad;
           if (key !== lastShelfKey) {

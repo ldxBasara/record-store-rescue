@@ -2,7 +2,8 @@
   "name": "record-store-rescue",
   "private": true,
   "version": "0.1.0",
-  "description": "震后唱片店 Record Rescue —— 把 3200 张唱片放回货架上唯一正确的槽位（three.js + Rapier，单文件 HTML）",
+  "description": "震后唱片店 Record Rescue —— 类图书整理游戏：把 3200 张唱片放回货架上唯一正确的槽位（three.js + Rapier，单文件 HTML；仅用于学习交流，MIT）",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "build": "node tools/build.mjs",

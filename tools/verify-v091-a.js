@@ -1,4 +1,4 @@
-// v0.9.1 验收 A：四个技能改名 + 演示模式镜头（只看落点、固定高度、保持跟随）+ 幽灵打工镜头（切到幽灵附近、结束后回到玩家）。
+// v0.9.1 验收 A（v0.9.2 更新第 3 段）：四个技能改名 + 演示模式镜头（只看落点、固定高度、保持跟随）+ 幽灵打工（v0.9.2 起不再抢镜头：镜头留在玩家身上，幽灵干活时玩家照常走动）。
 // run_script 的函数体：page / assert / console 在作用域内。
 const sleep = (ms) => page.waitForTimeout(ms);
 const out = { steps: [] };
@@ -93,7 +93,7 @@ out.demoCam = {
   afterDemo,
 };
 
-// ── 3) 幽灵打工镜头：放幽灵后镜头离开玩家、靠近小幽灵；期间玩家不能走；结束后回到玩家 ──
+// ── 3) 幽灵打工（v0.9.2 起）：不再抢镜头——镜头一直在玩家身上，幽灵干活期间按住 W 玩家照常走；幽灵 API 里没有 ghostView ──
 await page.evaluate(() => {
   const R = window.__rsr;
   R.setPause(false);
@@ -112,12 +112,12 @@ const beforeGhost = await page.evaluate(() => {
     spiritPos: [+sp.x.toFixed(3), +sp.y.toFixed(3), +sp.z.toFixed(3)],
   };
 });
-// 先按住 W（真实键盘），随后放幽灵：期间玩家不能走动
+// 先按住 W（真实键盘），随后放幽灵：期间玩家照常走、镜头不离开玩家
 await page.keyboard.down('KeyW');
 const castRes = await page.evaluate(() => {
   const R = window.__rsr;
   const ok = R.skills.castGhost();
-  return { ok, busy: R.skills.ghostBusy(), view: R.skills.ghostView() };
+  return { ok, busy: R.skills.ghostBusy(), hasGhostView: 'ghostView' in R.skills };
 });
 const ghostSamples = [];
 for (let i = 0; i < 14; i++) {
@@ -126,27 +126,16 @@ for (let i = 0; i < 14; i++) {
       const R = window.__rsr;
       const c = R.gfx.camera;
       const s = R.player.state;
-      const sp = R.spirit.position;
-      const v = R.skills.ghostView();
-      const fwd = { x: -c.matrixWorld.elements[8], y: -c.matrixWorld.elements[9], z: -c.matrixWorld.elements[10] };
-      let aimErr = null;
-      if (v) {
-        const dx = v.lx - c.position.x;
-        const dy = v.ly - c.position.y;
-        const dz = v.lz - c.position.z;
-        const L = Math.hypot(dx, dy, dz) || 1;
-        aimErr = Math.acos(Math.max(-1, Math.min(1, (dx * fwd.x + dy * fwd.y + dz * fwd.z) / L))) * (180 / Math.PI);
-      }
+      const fp = R.spirit.mesh.position;
       return {
         busy: R.skills.ghostBusy(),
         holding: R.spirit.holding,
-        hasView: !!v,
         cam: [+c.position.x.toFixed(3), +c.position.y.toFixed(3), +c.position.z.toFixed(3)],
-        spirit: [+sp.x.toFixed(3), +sp.y.toFixed(3), +sp.z.toFixed(3)],
-        distToSpirit: +Math.hypot(c.position.x - sp.x, c.position.y - sp.y, c.position.z - sp.z).toFixed(3),
-        distToView: v ? +Math.hypot(c.position.x - v.px, c.position.y - v.py, c.position.z - v.pz).toFixed(3) : null,
+        spirit: [+fp.x.toFixed(3), +fp.y.toFixed(3), +fp.z.toFixed(3)],
+        spiritYaw: +R.spirit.mesh.rotation.y.toFixed(3),
+        camYaw: +c.rotation.y.toFixed(3),
+        camOffPlayer: +Math.hypot(c.position.x - s.x, c.position.z - s.z).toFixed(3),
         player: [+s.x.toFixed(3), +s.z.toFixed(3)],
-        aimErr: aimErr === null ? null : +aimErr.toFixed(2),
         ok: R.shelf.stats.ok,
       };
     }),
@@ -167,26 +156,20 @@ const afterGhost = await page.evaluate(() => {
   return {
     busy: R.skills.ghostBusy(),
     holding: R.spirit.holding,
-    hasView: !!R.skills.ghostView(),
     cam: [+c.position.x.toFixed(3), +c.position.y.toFixed(3), +c.position.z.toFixed(3)],
     player: [+s.x.toFixed(3), +s.z.toFixed(3)],
     ok: R.shelf.stats.ok,
   };
 });
-const inGhost = ghostSamples.filter((s) => s.hasView);
-out.ghostCam = {
+out.ghostNoCam = {
   before: beforeGhost,
-  cast: { ok: castRes.ok, busy: castRes.busy },
-  activeSamples: inGhost.length,
-  maxAimErr: inGhost.map((s) => s.aimErr).filter((v) => v !== null).length ? Math.max(...inGhost.map((s) => s.aimErr || 0)) : null,
-  distToSpiritRange: inGhost.length ? [+Math.min(...inGhost.map((s) => s.distToSpirit)).toFixed(2), +Math.max(...inGhost.map((s) => s.distToSpirit)).toFixed(2)] : null,
-  distToViewRange: inGhost.length ? [+Math.min(...inGhost.map((s) => s.distToView)).toFixed(2), +Math.max(...inGhost.map((s) => s.distToView)).toFixed(2)] : null,
-  playerMovedDuringView: inGhost.length
-    ? +Math.max(...inGhost.map((s) => Math.hypot(s.player[0] - beforeGhost.player[0], s.player[1] - beforeGhost.player[1]))).toFixed(3)
-    : null,
-  playerMovedAll: +Math.max(...ghostSamples.map((s) => Math.hypot(s.player[0] - beforeGhost.player[0], s.player[1] - beforeGhost.player[1]))).toFixed(3),
-  camMovedFromPlayer: +Math.max(...ghostSamples.map((s) => Math.hypot(s.cam[0] - s.player[0], s.cam[2] - s.player[1]))).toFixed(2),
-  samples: ghostSamples.map((s) => ({ busy: s.busy, hasView: s.hasView, cam: s.cam, dist: s.distToSpirit, dv: s.distToView, spirit: s.spirit, aim: s.aimErr, ok: s.ok, pl: s.player })),
+  cast: { ok: castRes.ok, busy: castRes.busy, hasGhostView: castRes.hasGhostView },
+  activeSamples: ghostSamples.filter((s) => s.holding).length,
+  playerMovedDuringGhost: +Math.max(...ghostSamples.map((s) => Math.hypot(s.player[0] - beforeGhost.player[0], s.player[1] - beforeGhost.player[1]))).toFixed(3),
+  camOffPlayerMax: +Math.max(...ghostSamples.map((s) => s.camOffPlayer)).toFixed(3),
+  camYRange: [+Math.min(...ghostSamples.map((s) => s.cam[1])).toFixed(3), +Math.max(...ghostSamples.map((s) => s.cam[1])).toFixed(3)],
+  spiritYawVsCamYawDiffer: ghostSamples.filter((s) => s.holding && Math.abs(s.spiritYaw - s.camYaw) > 0.2).length,
+  samples: ghostSamples.map((s) => ({ busy: s.busy, hold: s.holding, cam: s.cam, pl: s.player, dy: s.spiritYaw, cy: s.camYaw })),
   after: afterGhost,
 };
 

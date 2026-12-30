@@ -1,8 +1,8 @@
 // 幽灵技能的小幽灵（v0.8.0 初版；v0.9.1 追评按参考图重塑）：
 //   白色床单幽灵 —— 圆脑袋像一颗球被布盖住，布往下垂成带波浪下摆的裙摆，两只小手，
 //   脸是并进同一块网格的顶点色图形（可切换表情：普通 / 开心 / 惊讶 / 眨眼）。
-//   只跟镜头的水平朝向（眼睛那面永远对着玩家），不投影、不描边。
-//   通关庆祝时手里会多一支礼花筒（setPopper）。
+//   默认只跟镜头的水平朝向（脸永远对着玩家）；幽灵打工干活时用 setFacingYaw 固定成「面朝货架」（v0.9.2）。
+//   不投影、不描边；通关庆祝时手里会多一支礼花筒（setPopper）。
 // 几何全部程序化：圆头 + 布裙 = LatheGeometry 旋转体（下摆按角度做波浪）；手是两个小球；
 // 眼睛 / 嘴是平放在脑袋前的顶点色小面片 —— 全部并进 1 块网格 = 1 次 draw call（v0.9.1 追评：
 // 原来是「身体 1 次 + 脸贴图 1 次」，合起来省 1 次，最坏场景回到 ≤ 30）。
@@ -182,6 +182,7 @@ export function createSpirit(gfx) {
   let holdLeft = 0;
   let t = 0;
   let popperOn = false;
+  let facing = null; // 朝向（弧度，本地 +Z 指向该方向）；null = 跟镜头（脸永远朝玩家）；v0.9.2：干活时面朝货架
 
   return {
     mesh,
@@ -206,6 +207,13 @@ export function createSpirit(gfx) {
     get popperOn() {
       return popperOn;
     },
+    /** 干活时面朝的方向（弧度）：本地 +Z 指向该方向；传 null 恢复「脸永远朝镜头」（v0.9.2） */
+    setFacingYaw(yaw) {
+      facing = typeof yaw === 'number' && Number.isFinite(yaw) ? yaw : null;
+    },
+    get facingYaw() {
+      return facing;
+    },
     /** 切表情：'idle' | 'happy' | 'wow' | 'wink' */
     setFace(name) {
       const n = FACES.includes(name) ? name : 'idle';
@@ -220,12 +228,13 @@ export function createSpirit(gfx) {
       popperOn = !!on;
       popper.visible = popperOn;
     },
-    /** 在 (x, y, z) 出现并淡入 */
+    /** 在 (x, y, z) 出现并淡入（朝向先恢复成「跟镜头」，要面朝货架由技能再设） */
     appear(x, y, z) {
       pos.set(x, y, z);
       target.set(x, y, z);
       alpha = 0;
       holdLeft = 0;
+      facing = null;
       state = 'active';
       mesh.visible = true;
     },
@@ -249,6 +258,7 @@ export function createSpirit(gfx) {
       state = 'off';
       alpha = 0;
       holdLeft = 0;
+      facing = null;
       mesh.visible = false;
       mat.opacity = 0;
     },
@@ -269,8 +279,8 @@ export function createSpirit(gfx) {
         }
       }
       mesh.position.set(pos.x, pos.y + Math.sin(t * SPIRIT.bobRate) * SPIRIT.bob, pos.z);
-      // 只跟镜头的水平朝向：让脸（本地 +Z）始终对着玩家
-      mesh.rotation.y = gfx.camera.rotation.y;
+      // 朝向：干活时面朝货架（setFacingYaw 给了固定角）；否则只跟镜头的水平朝向，让脸（本地 +Z）始终对着玩家
+      mesh.rotation.y = facing === null ? gfx.camera.rotation.y : facing;
       mat.opacity = SPIRIT.opacity * alpha;
       if (popperOn) popper.material.opacity = alpha;
     },

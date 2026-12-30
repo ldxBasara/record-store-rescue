@@ -31,7 +31,7 @@
 | `src/game/turntable.js` | 唱片机玩法（v0.3.0） | `insert` / `eject` / `toggle` / `step`、邻近判定（≤ 2.4 m）、`hudInfo`、`serialize` / `restore` / `reset`；上一曲 / 下一曲只在同专辑的曲目里循环 |
 | `src/gfx/slots.js` | 槽位框（实例色 = 空 / 正确 / 错误）、槽位编号小面片、「已整理」标记 | 三个 InstancedMesh；`setSlot(s, kind)` / `setDone(cell, done)` |
 | `src/gfx/ghost.js` | 准星所指空槽位的半透明唱片影子 | 场景里 6 个半透明材质之一（另 5 个：玻璃门、提示①高亮盒、提示②原位面片、提示②编号面片、v0.8.0 的小幽灵）；绿 `4f9d4a` / 红 `d9534a` |
-| `src/gfx/spirit.js` | 幽灵技能的白色小幽灵（v0.8.0；v0.9.1 追评重塑：白布圆头 + 波浪下摆 + 两只小手 + 顶点色表情 + 礼花筒） | 1 次 draw call 的程序化网格（`LatheGeometry` 圆头布裙 + 两只球手 + 全部顶点色的脸；`setFace` 换表情时整块重建）；`appear` / `setTarget` / `release` / `hide` / `update`；只跟镜头的水平朝向（眼睛那面永远对着玩家）、不投影不描边、`renderOrder 12`；`transparent` + `opacity 0.88 × alpha`，但 `depthWrite: true`；平时 `visible = false` |
+| `src/gfx/spirit.js` | 幽灵技能的白色小幽灵（v0.8.0；v0.9.1 追评重塑：白布圆头 + 波浪下摆 + 两只小手 + 顶点色表情 + 礼花筒；v0.9.2 `setFacingYaw`） | 1 次 draw call 的程序化网格（`LatheGeometry` 圆头布裙 + 两只球手 + 全部顶点色的脸；`setFace` 换表情时整块重建）；`appear` / `setTarget` / `release` / `hide` / `update` / `setFacingYaw`；默认跟镜头的水平朝向（脸朝玩家），`facing` 非 null 时面朝固定方向（幽灵打工面朝货架）、不投影不描边、`renderOrder 12`；`transparent` + `opacity 0.88 × alpha`，但 `depthWrite: true`；平时 `visible = false` |
 | `src/gfx/highlight.js` | 技能高亮：提示① 的金色透视盒、提示② 的高亮面片 + 槽位编号面片 | 都关 `depthTest`（穿透遮挡）；`targetGranularity(level)`；编号面片复用 `slots.js` 的 `numTex`，UV 以原始值为基准 |
 | `src/game/skills.js` | 等级 / 技能点 / 四个冷却 / 提示①② / 召唤 / 幽灵 / 加点（v0.8.0 重写） | 四个技能各 1 级起步、各有等级上限（提示① ② 各 10、召唤 9、幽灵 10），提示的显示时长 / 冷却按**该提示自己的等级**线性取值；技能点 = (玩家等级 − 1) − 已用点数，等级由累计完成专辑数经 `level.js` 推出；幽灵队列 `ghostJobs` + `transit[]`（已被幽灵接手）+ `ghostFlying`，`castGhost` / `ghostBusy` / `isTransit` / `flushGhost`；`serialize` / `restore` / `reset` / `clearTransient` 给存档与重开用，`restore` 兼容 v0.7.1 老档的 `hint` 字段；M6 加 `setDemo(on)`（演示期间技能不可用；结束时把演示代劳完成的专辑记为「已计过」但不加累计数） |
 | `src/game/level.js` | 玩家等级曲线（v0.8.0，纯函数） | `needFor(L)` / `albumsForLevel(L)` / `levelOf(count)` / `levelProgress(count)` → `{ level, need, done, left }`；`need(L) = round(3 + 7 × (L − 1) / 35)`，1–3 级各 3 个专辑，34 级起固定 10 个；不碰任何运行状态 |
@@ -749,3 +749,36 @@
 - 逐项数值见 `docs/PRD.md` §18；脚本 `tools/verify-v092-a.js` / `-b.js` / `-c.js`、`tools/check-calls-v092.js`、出图 `tools/shot-v092-ghost.js` / `tools/shot-v092-stage.js`。
 - 回归：`verify-v091-a.js`、`verify-v090-a.js`、`verify-v091-d.js`（已更新）全过；控制台 0 条。
 - 限制：技能使用次数、错放计数不存档（读档清零，结算按当前会话）；`run_script` 单次 `page.evaluate` 时间过长会超时（出图脚本被拆成两段）；监工审核在「脸并入网格」前做的，合并后视觉一致（重出过截图核对）。
+
+## 22. v0.9.2 幽灵打工去镜头 + 面朝货架 + 玩家步数（2026-12-30）
+
+用户 2026-12-30 15:20 提的 3 条；规则见 `docs/PRD.md` §7 / §10 / §19。本节只记实现与踩到的坑。
+
+**改动的文件**
+
+| 文件 | 变化 |
+|---|---|
+| `src/config.js` | `PLAYER.stepLen = 0.65`；删 `SPIRIT.view`（幽灵镜头参数） |
+| `src/game/skills.js` | 删 `ghostView()` / `ghostAnchor` 与返回对象的 `ghostView`；`castGhost()` 当场 `hand.remove` 挑中的手牌 + `hud.setHand`，出现时 `spirit.setFacingYaw(第一张的货架朝向)`；`launchGhost` 的 fromHand 不再读手牌、槽位被占兜底（塞回手里 / 满则落脚边）、起飞时 `spirit.setFacingYaw(Math.atan2(-face.n[0], -face.n[2]))`；`flushGhost` 处理排队中的手牌（直接放回原位）；`landGhost` 落地失败补 `state[r] = GROUND`；返回对象加 `get ghostTarget()`（验收用） |
+| `src/gfx/spirit.js` | 加 `facing` 状态 + `setFacingYaw(yaw)` / `facingYaw`：`update` 里 `mesh.rotation.y = facing === null ? gfx.camera.rotation.y : facing`；`appear` / `hide` 复位 null |
+| `src/main.js` | 删 `ghostCam` 与幽灵镜头分支；`actions.setEnabled(!demo.running)`；步数累计 `walkDist` + `steps()` + `resetWalk()`（`resetWorld` 在 `player.setPose` 之后调、`loadSave` 在 `save.apply` 后调），计时块里按 `player.state` 位移累计；`settleRows()` 加「步数」行；`__rsr.walk` |
+
+**实现要点**
+
+- **手牌当场清空**：`castGhost` 把挑中的手牌从 `hand.stack` 里拿走并刷新手牌栏；`transit[r] = 1` 标记「幽灵已接手」；`state[r]` 保持 `IN_HAND` 直到 `landGhost` → `shelf.place` 置 `SLOT_OK`。排队中的手牌不在手里、也不在世界里——所以 `launchGhost` 起飞时不再检查 / 再从手牌拿，`flushGhost`（强制存档）对排队中的手牌直接 `records.setPose(slotPose)` + `shelf.place(r, r)` 落位（槽位被占则 `state=GROUND` + `physics.drop`），避免存档里出现「不在手牌也不在架上」的半空唱片。
+- **不抢镜头 / 玩家自由**：主循环删掉 `ghostV` 分支后，只有演示模式接管相机；幽灵干活时主循环照常 `player.update → actions.update → skills.update`，`actions.setEnabled(!demo.running)` 恒为真。碰撞边角：玩家可把别的唱片放 / 错放进幽灵还在飞的槽位——`landGhost` 的 `shelf.place` 失败分支改成先把 `state[r] = GROUND` 再 `physics.drop`（旧版漏了 state，以前玩家被冻结碰不到）。
+- **面朝货架**：`spirit` 默认 `mesh.rotation.y = gfx.camera.rotation.y`（脸朝玩家）；`facing` 非 null 时改用固定角。本地 +Z 是脸的方向，要朝货架（指向 −face.n）→ `yaw = Math.atan2(-face.n[0], -face.n[2])`。`castGhost` 出现即朝第一张的货架，每次 `launchGhost` 换成新目标货架的朝向；落地后小幽灵在槽位前停 1.6 s 再淡出，朝向保持。通关庆祝 `appear` 时 `facing` 复位 null → 照旧脸朝镜头。
+- **步数**：`walkDist` 只在 `started && !paused && !intro.running && !finale.active` 的正常游玩块里累计（`!demo.running` 内）；每帧拿 `player.state.x/z` 与上一帧比，`Math.hypot(dx, dz)` 加到路程；`steps() = Math.floor(walkDist / PLAYER.stepLen)`。结算行插在「完成」与「等级」之间：`步数 = N 步（走了 M 米）`。
+
+**踩到的坑**
+
+1. **手牌「清空」不能只改 HUD**：手牌被幽灵接手后若还留在 `hand.stack`，玩家摆牌 / 轮换 / 丢弃都会摸到它。必须在 `castGhost` 当场拿走，并把 `launchGhost` 里旧的「队列到点再从手里拿」逻辑改掉。
+2. **`flushGhost` 的排队手牌会变半空**：旧版排队中的手牌「原样留在手里」（`transit = 0`），现在手已空 → 强制存档前必须把它们放回原位，不然存档里会出现 `IN_HAND` 却不在手牌列表里的记录。
+3. **`resetWalk` 顺序**：`resetWorld` 里先 `resetWalk()` 再 `player.setPose(出生点)` 会把「上一局位置 → 出生点」的位移记成步数；放到 `setPose` 之后才对。
+4. **旧验收脚本查 `skills.ghostView`**：`verify-v091-a.js` / `-c.js` 里直接调 `R.skills.ghostView()` 会 `TypeError`；已按「不抢镜头」更新（`'ghostView' in R.skills === false`、没有幽灵镜头分支，幽灵朝向与货架 yaw 误差 0°，与镜头夹角 ≥ 77°）。
+
+**验收与限制**
+
+- 逐项数值见 `docs/PRD.md` §19；脚本 `tools/verify-v093-a.js`、`tools/shot-v093.js`（实拍 `tools/out/v093-ghost-facing-shelf.jpg` / `v093-ghost-side.jpg`）。
+- 回归：`verify-v092-a/b/c`、`verify-v091-a/c/d` 全过；`check-globals` 退出码 0；控制台 0 条。
+- 限制：步数不存档；手牌被幽灵拿走后按 G 丢弃 / 轮换手牌都不会碰到它（已不在手牌）。

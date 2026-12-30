@@ -16,6 +16,12 @@ await ev(() => {
 });
 await sleep(500);
 
+// 0) 真实按住 W 走 0.7 秒：给结算「步数」一行造非零数据（v0.9.2）
+await page.keyboard.down('KeyW');
+await sleep(700);
+await page.keyboard.up('KeyW');
+await sleep(120);
+
 // 1) 造真实统计（拾取 1 次 + 高亮唱片 1 次）+ 错放 7 张 / 9 次 → 进度推到满 → 主循环自动触发庆祝
 out.trigger = await ev(async () => {
   const R = window.__rsr;
@@ -46,6 +52,7 @@ out.trigger = await ev(async () => {
     },
     uses: { ...R.skills.uses },
     counts: { ...R.actions.counts },
+    walk: { dist: +R.walk.dist.toFixed(2), steps: R.walk.steps },
     total: R.catalog.recordCount,
     albums: R.catalog.albums.length,
   };

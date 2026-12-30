@@ -80,7 +80,7 @@ record-store-rescue/
 │   ├── gfx/records.js          唱片 InstancedMesh（盒体 + 封面）与矩阵同步
 │   ├── gfx/slots.js            槽位盒实例（3200）+ 状态着色（空 / 正确 / 错误）
 │   ├── gfx/ghost.js            准星所指槽位的半透明唱片影子（绿 / 红）
-│   ├── gfx/spirit.js           幽灵技能的蓝色小幽灵（v0.8.0；v0.9.1 暴露 `position` 给幽灵打工镜头）
+│   ├── gfx/spirit.js           幽灵技能的白色小幽灵（v0.8.0；v0.9.1 追评重塑；v0.9.2 `setFacingYaw` 面朝货架）
 │   ├── gfx/highlight.js        透视高亮 / 槽位高亮 / 技能光效
 │   ├── game/player.js          第一人称行走、视角、房间碰撞（幽灵：只碰静态体）、下蹲眼高插值（v0.8.0）
 │   ├── game/hand.js            手牌栈（最多 10 张，栈顶为当前；丢弃从栈顶往下）
@@ -88,7 +88,7 @@ record-store-rescue/
 │   ├── game/state.js           唱片状态机（地面 / 手牌 / 飞行 / 槽位正确 / 槽位错误）
 │   ├── game/rules.js           归位判定、专辑完成、技能点
 │   ├── game/level.js           玩家等级曲线（v0.8.0，纯函数）
-│   ├── game/skills.js          高亮唱片 / 高亮货架 / 召唤到手 / 幽灵打工（v0.9.1 改名）；四个技能各自升级；v0.9.1 加 `ghostView()` 给幽灵打工镜头
+│   ├── game/skills.js          高亮唱片 / 高亮货架 / 召唤到手 / 幽灵打工（v0.9.1 改名）；四个技能各自升级；v0.9.2 删 `ghostView()`（幽灵打工不抢镜头、当场清手牌、面朝货架）
 │   ├── game/demo.js            演示模式（含错放占位的弹开、镜头跟随目标槽位落点；v0.9.1 镜头高度固定、不再盯飞行中的唱片）
 │   ├── game/save.js            存档 / 读档 / 重开（三槽位 + 旧档迁移，v0.8.0；v0.9.0 记难度）
 │   ├── game/intro.js           开场动画：槽位位姿 → 布局位姿的解析路径插值 + 门角 + 镜头抖动（v0.9.0）
@@ -218,6 +218,14 @@ record-store-rescue/
 - **暂停面板 tab 化 + PC 布局**（`src/index.html` / `src/ui/hud.js` / `style.css`）：`#pausePanel` 四 tab（技能 / 存档 / 设置 / 操作说明）+ `pauseTab / setPauseTab`；触屏顶部菜单加「技能」按钮直达技能 tab；PC 隐藏 `#hudBtns`，右上角暂停按钮常显。
 - **通关庆祝与结算**（`src/game/finale.js` + `src/ui/hud.js` 的 `#settlePanel`）：完成检测 → `finale.start(settleRows())`：绕店 6.5 s → 舞台机位 + 小幽灵礼花筒（每 0.72 s 喷 26–33 片、表情轮换）→ 1.4 s 后木板结算（12 行逐行刻字，礼花不停）→「收起木板」离场；`settleRows()` 12 行（用时 / 难度 / 完成 / 等级 / 技能使用 + 四项分列 / 一次摆对 / 摆错过 / 拾取·丢弃），数据来自 `skills.uses`、`actions.counts`、`shelf.stats.wrongRecords / badPlaces`。技能使用次数与错放计数不存档。
 - **验证**：`tools/verify-v092-a/b/c.js`、`check-calls-v092.js`、`shot-v092-ghost/stage.js`；监工审核 8.0/10 通过；逐项见 `docs/PRD.md` §18。
+
+### 5.12 v0.9.2（2026-12-30 15:20）：幽灵打工去镜头 + 面朝货架 + 玩家步数
+
+- **去镜头**（`src/game/skills.js` / `src/main.js` / `src/config.js`）：删 `ghostView` / `ghostAnchor` / `SPIRIT.view` / `ghostCam` 与主循环的幽灵镜头分支；`actions.setEnabled(!demo.running)` → 幽灵干活期间玩家照常走动 / 拾取 / 摆放 / 用技能。
+- **当场清手牌**（`castGhost`）：挑中的手牌立刻拿走（`hand.remove` + `hud.setHand`）；`launchGhost` 的 fromHand 不再读手牌；`flushGhost` 对排队中（已不在手牌）的直接放回原位；`landGhost` 落地失败补 `state = GROUND`。
+- **面朝货架**（`src/gfx/spirit.js`）：`setFacingYaw(yaw)` 固定朝向（null 跟镜头）；`launchGhost` 用目标槽位面法线算 `atan2(-face.n[0], -face.n[2])`，`castGhost` 出现即朝第一张货架；`appear` / `hide` 复位 null（庆祝照旧朝镜头）。
+- **步数**（`src/main.js` + `PLAYER.stepLen = 0.65`）：正常游玩时按 `player.state` 水平位移累计，`steps = floor(dist / 0.65)`；`settleRows()` 加「步数 = N 步（走了 M 米）」；`resetWorld`（setPose 之后）/ `loadSave` 清零；`__rsr.walk` 暴露；不进存档。
+- **验证**：`tools/verify-v093-a.js`、`tools/shot-v093.js`；`verify-v091-a/c`、`verify-v092-b/c` 已按新行为更新；逐项见 `docs/PRD.md` §19。
 
 ## 6. 里程碑与工期
 

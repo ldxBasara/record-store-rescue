@@ -1,4 +1,4 @@
-// v0.9.1 验收 C：逐帧采样相机——演示模式（换张瞬间不许闪回玩家、高度恒定、视线稳）与幽灵打工（切镜、靠近、回玩家）。
+// v0.9.1 验收 C（v0.9.2 更新）：逐帧采样相机——演示模式（换张瞬间不许闪回玩家、高度恒定、视线稳）与幽灵打工（v0.9.2 起不抢镜头：镜头一直在玩家身上）。
 // run_script 的函数体：page / assert / console 在作用域内。
 const sleep = (ms) => page.waitForTimeout(ms);
 const out = {};
@@ -8,7 +8,7 @@ const samplePose = () =>
     const R = window.__rsr;
     const c = R.gfx.camera;
     const s = R.player.state;
-    const v = R.demo.running ? R.demo.view() : R.skills.ghostView();
+    const v = R.demo.running ? R.demo.view() : null; // v0.9.2：幽灵打工不再有镜头接管
     const e = c.matrixWorld.elements;
     let aim = null;
     if (v) {
@@ -90,12 +90,12 @@ const gActive = gS.filter((s) => s.holding);
 out.ghost = {
   before: { cam: [gBefore.x, gBefore.y, gBefore.z], player: [gBefore.px, gBefore.pz] },
   activeSamples: gActive.length,
-  inView: gActive.filter((s) => s.hasView).length,
+  inView: gActive.filter((s) => s.hasView).length, // v0.9.2 应为 0（没有幽灵镜头了）
   firstActiveCam: gActive.length ? [gActive[0].x, gActive[0].y, gActive[0].z] : null,
-  movedFromPlayer: gActive.length ? +Math.max(...gActive.map((s) => Math.hypot(s.x - s.px, s.z - s.pz))).toFixed(2) : null,
-  aimMax: gActive.length ? Math.max(...gActive.map((s) => s.aim ?? 0)) : null,
+  camOffPlayerXZ: gActive.length ? +Math.max(...gActive.map((s) => Math.hypot(s.x - s.px, s.z - s.pz))).toFixed(3) : null,
+  camYSet: [...new Set(gActive.map((s) => s.y))],
   after: { holding: gAfter.holding, busy: gAfter.busy, cam: [gAfter.x, gAfter.y, gAfter.z], player: [gAfter.px, gAfter.pz] },
-  trace: gS.map((s) => `${s.holding ? 'G' : '-'}${s.hasView ? 'v' : ' '} (${s.x},${s.y},${s.z}) aim${s.aim ?? '-'}`).slice(0, 26),
+  trace: gS.map((s) => `${s.holding ? 'G' : '-'}${s.hasView ? 'v' : ' '} (${s.x},${s.y},${s.z})`).slice(0, 26),
 };
 
 await page.evaluate(() => {
