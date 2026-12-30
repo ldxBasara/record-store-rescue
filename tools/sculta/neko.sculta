@@ -1,0 +1,11 @@
+# 招财猫：身体 + 头 + 双耳 + 举起的右爪；项圈与金币单独成件好上色。单位 mm，Z 向上，正面朝 -Y。
+units("mm")
+body = sphere(78, segs=16, rings=10) | scale(1.0,0.92,1.05) | move(0,0,82)
+head = sphere(58, segs=16, rings=10) | move(0,-6,178)
+ear_l = cone(22,2,40,segs=8) | move(-34,-4,226)
+ear_r = cone(22,2,40,segs=8) | move(34,-4,226)
+arm = cyl(15,74,segs=10) | move(62,-14,150)
+paw = sphere(20, segs=10, rings=8) | move(62,-14,190)
+cat = add([body, head, ear_l, ear_r, arm, paw]) | mat("cat", color=(0.96,0.94,0.90), roughness=0.6)
+collar = torus(52,7,segs=16,rings=8) | move(0,-4,126) | mat("collar", color=(0.85,0.33,0.29), roughness=0.6)
+coin = cyl(26,8,segs=12) | rot(90,0,0) | move(0,-70,92) | mat("coin", color=(0.90,0.72,0.25), roughness=0.5)

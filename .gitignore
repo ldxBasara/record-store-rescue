@@ -1,0 +1,8 @@
+node_modules/
+dist/
+tools/out/
+*.log
+.DS_Store
+
+# 全局 ~/.gitignore_global 默认忽略所有 AGENTS.md，子项目这里 unignore 自己的
+!docs/AGENTS.md

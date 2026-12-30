@@ -1,0 +1,20 @@
+{
+  "name": "record-store-rescue",
+  "private": true,
+  "version": "0.1.0",
+  "description": "震后唱片店 Record Rescue —— 把 3200 张唱片放回货架上唯一正确的槽位（three.js + Rapier，单文件 HTML）",
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "build:dev": "node tools/build.mjs --dev",
+    "check": "node tools/check-layout.mjs && node tools/check-covers.mjs",
+    "serve": "node tools/serve.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

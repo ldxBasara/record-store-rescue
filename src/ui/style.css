@@ -1,0 +1,1705 @@
+:root {
+  --ink: #2b2b2b;
+  --cream: #f3e9d8;
+  --wood: #c89b6d;
+  --vermilion: #d9534a;
+  --indigo: #3b5b8c;
+  --matcha: #7a9b6a;
+  --font: "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC", "Source Han Sans SC", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--ink);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* 屏幕正中心的白色圆点准星 */
+#crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(43, 43, 43, 0.85);
+  pointer-events: none;
+}
+
+/* 开始 / 暂停面板 */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(43, 43, 43, 0.55);
+}
+
+/* 遮罩必须盖在 HUD（进度 / 手牌栏 / 技能按钮 / 常驻按钮）之上：否则手牌栏会压住面板底部的「继续」 */
+#pausePanel {
+  z-index: 20;
+}
+
+#start {
+  z-index: 30;
+}
+
+#fatal {
+  z-index: 40;
+}
+
+.card {
+  width: min(520px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  padding: 28px 28px 24px;
+  text-align: center;
+  background: var(--cream);
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  box-shadow: 0 8px 0 var(--ink);
+}
+
+.kicker {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--vermilion);
+}
+
+.card h1 {
+  margin: 0 0 12px;
+  font-size: 40px;
+  line-height: 1.15;
+  letter-spacing: 0.06em;
+}
+
+.lead {
+  margin: 0 0 22px;
+  font-size: 16px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+#startBtn {
+  min-width: 180px;
+  padding: 12px 28px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--vermilion);
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 5px 0 var(--ink);
+  cursor: pointer;
+}
+
+#startBtn:hover {
+  filter: brightness(1.06);
+}
+
+#startBtn:active {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.keys {
+  margin: 20px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #6b4a32;
+  overflow-wrap: anywhere;
+}
+
+#debug {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  margin: 0;
+  padding: 6px 10px;
+  font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace;
+  color: #fff;
+  background: rgba(43, 43, 43, 0.78);
+  border-radius: 8px;
+  pointer-events: none;
+  white-space: pre;
+}
+
+#fatal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  font-size: 18px;
+  line-height: 1.7;
+  text-align: center;
+  color: #fff;
+  background: var(--ink);
+}
+
+@media (max-width: 560px) {
+  .card {
+    padding: 22px 18px 18px;
+    border-radius: 16px;
+  }
+
+  .card h1 {
+    font-size: 30px;
+  }
+
+  .lead {
+    font-size: 15px;
+    margin-bottom: 18px;
+  }
+
+  #startBtn {
+    font-size: 18px;
+  }
+}
+
+/* 进度（屏幕上方居中） */
+#progress {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+
+#progressBar {
+  flex: none;
+  width: 140px;
+  height: 12px;
+  overflow: hidden;
+  background: rgba(43, 43, 43, 0.14);
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+}
+
+#progressBarFill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--matcha);
+}
+
+#progressBad {
+  color: var(--vermilion);
+}
+
+/* 手牌栏（屏幕下方居中） */
+#hand {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 14px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+#hand canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+#handNow {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+
+.hand-info {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+#handCap {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#handStack {
+  display: flex;
+  gap: 3px;
+}
+
+#handStack canvas {
+  width: 18px;
+  height: 18px;
+  border: 1px solid rgba(43, 43, 43, 0.35);
+  border-radius: 3px;
+  background: rgba(43, 43, 43, 0.12);
+  cursor: pointer;
+}
+
+#handStack canvas.top {
+  border-color: var(--vermilion);
+  box-shadow: 0 0 0 1px var(--vermilion);
+}
+
+#dropBtn {
+  flex: none;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+#dropBtn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+#dropBtn kbd {
+  font: inherit;
+  font-size: 12px;
+  padding: 0 4px;
+  border: 1px solid rgba(43, 43, 43, 0.5);
+  border-radius: 4px;
+}
+
+/* 短提示 */
+#toast {
+  position: fixed;
+  left: 16px;
+  right: 16px;
+  bottom: 98px;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  margin: 0 auto;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: rgba(43, 43, 43, 0.92);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+@media (max-width: 560px) {
+  #progress {
+    gap: 6px;
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  #progressBar {
+    width: 72px;
+    height: 10px;
+  }
+
+  #hand {
+    gap: 8px;
+    padding: 6px 8px;
+  }
+
+  #handNow {
+    width: 44px;
+    height: 44px;
+  }
+
+  #handCap {
+    font-size: 12px;
+  }
+
+  #handStack canvas {
+    width: 14px;
+    height: 14px;
+  }
+
+  #dropBtn {
+    padding: 6px 8px;
+  }
+
+  #dropBtn kbd {
+    display: none;
+  }
+
+  #toast {
+    bottom: 84px;
+    font-size: 13px;
+  }
+
+  #skills {
+    right: 10px;
+    gap: 16px;
+  }
+
+  .skill {
+    width: 54px;
+    height: 54px;
+  }
+
+  .skill-name {
+    font-size: 12px;
+  }
+
+  .skill-sub {
+    font-size: 10px;
+  }
+}
+
+/* ── 技能按钮（屏幕右侧竖排，带冷却圈）── */
+#skills {
+  position: fixed;
+  right: 16px;
+  top: 42%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.skill {
+  position: relative;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+/* 冷却圈：--ready 从 0 走到 1 转满一圈（抹茶绿） */
+.skill::before {
+  content: "";
+  position: absolute;
+  inset: -9px;
+  border-radius: 50%;
+  background: conic-gradient(var(--matcha) calc(var(--ready, 1) * 1turn), rgba(43, 43, 43, 0.2) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  pointer-events: none;
+}
+
+.skill.on {
+  background: #ffe6a0;
+}
+
+.skill.cool {
+  background: #efe6d6;
+}
+
+.skill.off {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.skill-name {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.skill-sub {
+  font-size: 11px;
+  line-height: 1.15;
+  color: #6b4a32;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── 技能面板（M4）/ 暂停面板（M5 起并入） ── */
+#pausePanel .card {
+  width: min(560px, 100%);
+  overflow-y: auto;
+}
+
+/* 宽屏默认两栏：左栏技能升级，右栏存档操作 + 操作说明 + 继续。单栏在 655 px 高的视口里装不下 */
+@media (min-width: 561px) {
+  #pausePanel .card {
+    width: min(760px, 100%);
+    padding: 22px 24px 20px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    align-items: start;
+  }
+
+  #pausePanel .phead {
+    grid-column: 1 / -1;
+  }
+
+  #pausePanel .pcol-skills {
+    grid-column: 1;
+  }
+
+  #pausePanel .pcol-side {
+    grid-column: 2;
+  }
+}
+
+/* 存档操作的结果（面板开着时短提示被遮罩盖住，所以存档状态写在面板里） */
+.save-status {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6b4a32;
+}
+
+.lead.small {
+  margin-bottom: 10px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* 技能点那行文案自带换行（hud.js 里用 \n 分成两行）：一行放不下时全角「）」会挂在行尾外面不换行 */
+#skillPoints {
+  white-space: pre-line;
+}
+
+/* 开始面板：读到了存档时多一个「重新开始」 */
+#startBtn,
+#startRestart {
+  display: block;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.ghost {
+  margin-top: 12px;
+  padding: 8px 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.note {
+  margin: 0 0 14px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  color: #6b4a32;
+  background: rgba(122, 155, 106, 0.16);
+  border: 2px dashed rgba(43, 43, 43, 0.3);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+/* 存档操作：保存 / 读取存档 / 重新开始 / 换一批 */
+.save-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.save-row button {
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.save-row button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.save-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+
+/* 二次确认：破坏性操作（重新开始 / 换一批）第一次点只是「上膛」 */
+.armed {
+  background: #ffe6a0 !important;
+}
+
+/* 常驻按钮（左侧竖排）：暂停 / 保存 / 重开 */
+#hudBtns {
+  position: fixed;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#hudBtns button {
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#hudBtns button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+#hudBtns kbd {
+  font: inherit;
+  font-size: 11px;
+  padding: 0 3px;
+  margin-left: 3px;
+  border: 1px solid rgba(43, 43, 43, 0.5);
+  border-radius: 4px;
+}
+
+/* 演示模式（M6）：开着时按钮变黄，下面多一行「还剩多少张」 */
+#hudBtns button.on {
+  background: #ffe6a0;
+}
+
+#demoInfo {
+  margin: 2px 0 0;
+  max-width: 132px;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+  background: var(--cream);
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  text-align: left;
+  border-top: 2px dashed rgba(43, 43, 43, 0.25);
+}
+
+.skill-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-title {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.skill-title .lv {
+  margin-left: 6px;
+  font-size: 13px;
+  color: var(--vermilion);
+}
+
+.skill-desc {
+  margin-top: 4px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #6b4a32;
+  overflow-wrap: anywhere;
+}
+
+.up {
+  flex: none;
+  min-width: 76px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--vermilion);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.up:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+
+#resumeBtn {
+  display: block;
+  margin-top: 18px;
+  margin-right: auto;
+  margin-left: auto;
+  min-width: 160px;
+  padding: 10px 24px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--vermilion);
+  border: 4px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 5px 0 var(--ink);
+  cursor: pointer;
+}
+
+/* 兜底：文案再长（等级高、点数多）也保证「继续」留在卡片里——卡片内部滚动时它吸在底部。
+   吸住的是一条米色底栏而不是按钮本身：否则滚动时文字会从按钮两边露出来，像是压在按钮下面。 */
+#pausePanel .resume-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 4px;
+  padding: 10px 0 2px;
+  background: var(--cream);
+}
+
+/* 底栏上沿做一段渐隐：滚到底栏下面的文字是淡出去的，不是被硬切掉半行 */
+#pausePanel .resume-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  height: 18px;
+  background: linear-gradient(to bottom, rgba(243, 233, 216, 0), rgba(243, 233, 216, 0.96));
+  pointer-events: none;
+}
+
+#pausePanel .resume-bar #resumeBtn {
+  position: static;
+  margin-top: 0;
+}
+
+/* 暂停面板在窄视口 / 矮视口下收紧：整张卡片必须不用滚动就装得下 */
+@media (max-width: 560px) {
+  #hudBtns {
+    left: 8px;
+    gap: 6px;
+  }
+
+  #hudBtns button {
+    padding: 5px 8px;
+    font-size: 12px;
+  }
+
+  #hudBtns kbd {
+    display: none;
+  }
+
+  #pausePanel .card {
+    padding: 16px 16px 14px;
+  }
+
+  #pausePanel .kicker {
+    margin-bottom: 4px;
+  }
+
+  #pausePanel .card h1 {
+    margin-bottom: 8px;
+    font-size: 24px;
+  }
+
+  #pausePanel .lead {
+    margin-bottom: 10px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  #pausePanel .skill-row {
+    padding: 8px 0;
+  }
+
+  #pausePanel .skill-title {
+    font-size: 16px;
+  }
+
+  #pausePanel .skill-desc {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  #pausePanel .save-row {
+    margin-top: 10px;
+  }
+
+  #pausePanel .save-row button {
+    padding: 6px 8px;
+    font-size: 13px;
+  }
+
+  #pausePanel .save-status {
+    margin-top: 6px;
+    font-size: 11px;
+  }
+
+  #pausePanel .keys {
+    margin-top: 10px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  #pausePanel #resumeBtn {
+    margin-top: 12px;
+    padding: 8px 20px;
+    font-size: 16px;
+  }
+}
+
+/* 又窄又矮的视口（360×640 一类）：单栏内容约 628 px，装不进 592 px，再收紧一档 */
+@media (max-width: 560px) and (max-height: 700px) {
+  #pausePanel {
+    padding: 8px;
+  }
+
+  #pausePanel .card {
+    padding: 12px 14px 10px;
+  }
+
+  #pausePanel .kicker {
+    margin-bottom: 2px;
+    font-size: 12px;
+  }
+
+  #pausePanel .card h1 {
+    margin-bottom: 4px;
+    font-size: 22px;
+  }
+
+  #pausePanel .lead,
+  #pausePanel .lead.small {
+    margin-bottom: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  #pausePanel .skill-row {
+    padding: 6px 0;
+  }
+
+  #pausePanel .skill-title {
+    font-size: 15px;
+  }
+
+  #pausePanel .skill-desc {
+    margin-top: 2px;
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+
+  #pausePanel .up {
+    min-width: 64px;
+    padding: 6px 10px;
+    font-size: 14px;
+  }
+
+  #pausePanel .save-row {
+    margin-top: 8px;
+    gap: 6px;
+  }
+
+  #pausePanel .save-row button {
+    padding: 5px 6px;
+    font-size: 12.5px;
+  }
+
+  #pausePanel .save-status {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  #pausePanel .keys {
+    margin-top: 6px;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+
+  #pausePanel #resumeBtn {
+    margin-top: 8px;
+    padding: 6px 18px;
+    font-size: 15px;
+  }
+}
+
+/* 矮而宽的视口（640×480 一类）：暂停面板改成两栏，否则一栏放不下 */
+@media (max-height: 620px) and (min-width: 561px) {
+  #pausePanel .card {
+    width: min(760px, 100%);
+    padding: 14px 18px 12px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+    align-items: start;
+  }
+
+  #pausePanel .phead {
+    grid-column: 1 / -1;
+  }
+
+  #pausePanel .pcol-skills {
+    grid-column: 1;
+  }
+
+  #pausePanel .pcol-side {
+    grid-column: 2;
+  }
+
+  #pausePanel .kicker {
+    margin-bottom: 2px;
+  }
+
+  #pausePanel .card h1 {
+    margin-bottom: 4px;
+    font-size: 24px;
+  }
+
+  #pausePanel .lead {
+    margin-bottom: 8px;
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  #pausePanel .skill-row {
+    padding: 6px 0;
+  }
+
+  #pausePanel .skill-desc {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  #pausePanel .save-row {
+    margin-top: 0;
+  }
+
+  #pausePanel .keys {
+    margin-top: 8px;
+    font-size: 12px;
+    line-height: 1.45;
+  }
+
+  #pausePanel #resumeBtn {
+    margin-top: 10px;
+    padding: 8px 20px;
+    font-size: 16px;
+  }
+}
+
+/* ───────── 唱片机控制条（v0.3.0）───────── */
+#player {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 142px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+}
+
+.pl-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pl-name {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--vermilion);
+}
+
+.pl-now {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pl-btns button {
+  flex: 1 1 auto;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pl-btns button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.pl-btns kbd {
+  font: inherit;
+  font-size: 12px;
+  padding: 0 4px;
+  border: 1px solid rgba(43, 43, 43, 0.5);
+  border-radius: 4px;
+}
+
+/* 未锁定鼠标时的常驻提示（v0.3.0） */
+#lockHint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: 58px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #fff;
+  background: rgba(43, 43, 43, 0.88);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+@media (max-width: 560px) {
+  #player {
+    bottom: 140px;
+    gap: 5px;
+    padding: 6px 8px;
+  }
+
+  .pl-btns button {
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+
+  .pl-btns kbd {
+    display: none; /* 窄屏多半是触屏，没有键盘 */
+  }
+
+  #lockHint {
+    top: 52px;
+    font-size: 12px;
+  }
+}
+
+/* ───────── 触屏：虚拟摇杆 + 右上角暂停（M7）───────── */
+/* 默认带 hidden 属性（[hidden] 生效）；第一次触屏时由 JS 摘掉 hidden */
+#stick {
+  position: fixed;
+  left: 16px;
+  bottom: 92px; /* 手牌栏（底部居中，高约 70）之上 */
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  background: rgba(243, 233, 216, 0.5);
+  border: 3px solid var(--ink);
+  touch-action: none;
+}
+
+#stickKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+
+#pauseBtnTouch {
+  position: fixed;
+  right: 12px;
+  top: 12px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+/* 触屏时短提示上移到摇杆之上（摇杆占 118 px 高） */
+body.touch #toast {
+  bottom: 224px;
+}
+
+/* 手牌栈顶的专辑名 / 作者 / 类型（PRD §10）；窄屏放不下，隐藏 */
+#handMeta {
+  max-width: 100%;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #6b4a32;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 560px) {
+  #handMeta {
+    display: none !important;
+  }
+}
+
+/* ───────── 画质三档（M7，暂停面板里）───────── */
+.quality-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.quality-label {
+  flex: none;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.quality-row button {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.quality-row button.on {
+  background: #ffe6a0;
+}
+
+/* 又窄又矮（360×640 一类）：加了画质行之后装不下，操作说明在这一档收起 */
+@media (max-width: 560px) and (max-height: 700px) {
+  #pausePanel .keys {
+    display: none;
+  }
+
+  .quality-row {
+    margin-top: 6px;
+  }
+}
+
+/* ───────── 触屏布局修正（M7，八档视口实测后）───────── */
+/* 触屏有右上角暂停按钮（PRD §6.2），左侧那一列里的「暂停」不必再占一格 */
+body.touch #pauseBtn {
+  display: none;
+}
+
+/* 常驻按钮改成顶部一行：左侧竖排会压到左下角的摇杆，矮屏（640×480）尤其明显 */
+body.touch #hudBtns {
+  top: 52px;
+  transform: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 110px);
+}
+
+/* 矮屏：摇杆再往上一点，别压到手牌栏（640×480 实测压了 12 px） */
+@media (max-height: 560px) {
+  #stick {
+    bottom: 112px;
+  }
+}
+
+/* 窄屏：进度条取最长文案时会把右上角暂停按钮盖住，暂停按钮挪到进度条下面那一行；
+   唱片机控制条原来在底部、正好压在摇杆上，挪到顶部按钮行下面，并让出右侧技能按钮那一列
+   （360×640 实测：技能按钮组竖排居中，上沿到 163 px，比 120 px 那一行还低） */
+@media (max-width: 560px) {
+  body.touch #pauseBtnTouch {
+    top: 52px;
+  }
+
+  body.touch #player {
+    top: 120px;
+    bottom: auto;
+    left: 12px;
+    right: 84px;
+  }
+}
+
+/* ═════════════ v0.8.0：等级 / 下蹲 / 幽灵 / 存档槽位 / 密码门 ═════════════ */
+
+/* 调试面板挪到等级框下面（?debug=1 时两者都在左上角） */
+#debug {
+  top: 56px;
+}
+
+/* ── 左上角：当前等级 + 距下一级的小格子 ── */
+#levelBox {
+  position: fixed;
+  left: 12px;
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  pointer-events: none;
+}
+
+#levelText {
+  color: var(--vermilion);
+  white-space: nowrap;
+}
+
+#levelCells {
+  display: flex;
+  gap: 3px;
+}
+
+#levelCells i {
+  width: 9px;
+  height: 12px;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: rgba(43, 43, 43, 0.12);
+}
+
+#levelCells i.on {
+  background: var(--matcha);
+}
+
+/* ── 升级提示：准星正下方的白色文字 ── */
+#levelUp {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: calc(50% + 26px);
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(43, 43, 43, 0.9), 0 0 6px rgba(43, 43, 43, 0.85);
+  pointer-events: none;
+  opacity: 0;
+}
+
+#levelUp.show {
+  animation: levelUp 2.6s ease-out forwards;
+}
+
+@keyframes levelUp {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  12% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+/* ── 触屏：右下「下蹲」按住按钮 ── */
+#crouchBtn {
+  position: fixed;
+  right: 16px;
+  bottom: 96px;
+  width: 62px;
+  height: 62px;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--cream);
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  box-shadow: 0 3px 0 var(--ink);
+  touch-action: none;
+  cursor: pointer;
+}
+
+#crouchBtn.held {
+  background: #ffe6a0;
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+/* 矮屏：技能按钮那一列会压到右下角，下蹲按钮挪到那一列左边 */
+@media (max-height: 620px) {
+  #crouchBtn {
+    right: 92px;
+  }
+}
+
+/* ── 暂停面板：分区标题 ── */
+#pausePanel .sec {
+  margin: 14px 0 2px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--vermilion);
+  text-align: left;
+}
+
+#pausePanel .pcol > .sec:first-child {
+  margin-top: 0;
+}
+
+/* ── 存档槽位 ── */
+.slot-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 2px dashed rgba(43, 43, 43, 0.25);
+}
+
+.slot-row:first-child {
+  border-top: none;
+}
+
+.slot-info {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  color: #6b4a32;
+  overflow-wrap: anywhere;
+}
+
+.slot-row button {
+  flex: none;
+  padding: 5px 8px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  box-shadow: 0 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.slot-row button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.slot-row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+  box-shadow: none;
+}
+
+.slot-row button.armed {
+  background: #ffe6a0 !important;
+}
+
+/* ── 设置：演示模式入口 ── */
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.demo-row button {
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 2px 0 var(--ink);
+  cursor: pointer;
+}
+
+.demo-row button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.demo-row button.on {
+  background: #ffe6a0;
+}
+
+#demoInfo {
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b4a32;
+}
+
+/* ── 操作说明：键鼠 / 触屏两套，按 body.touch 切换 ── */
+.keys-touch {
+  display: none;
+}
+
+body.touch .keys-desktop {
+  display: none;
+}
+
+body.touch .keys-touch {
+  display: block;
+}
+
+#pausePanel .keys {
+  margin-top: 6px;
+}
+
+/* ── 演示模式的密码门（4 个输入框 + 0～9 小键盘；不用 <input>，不呼起手机键盘）── */
+#demoGate {
+  z-index: 25;
+}
+
+.gate-card {
+  width: min(360px, 100%);
+  padding: 22px 22px 20px;
+}
+
+.gate-boxes {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin: 6px 0 4px;
+}
+
+.gate-box {
+  width: 52px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: inset 0 -3px 0 rgba(43, 43, 43, 0.12);
+}
+
+.gate-box.on {
+  border-color: var(--vermilion);
+}
+
+.gate-msg {
+  min-height: 20px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #6b4a32;
+}
+
+.gate-msg.bad {
+  color: var(--vermilion);
+}
+
+.gate-pad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.gate-pad button {
+  padding: 10px 0;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.gate-pad button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.gate-pad .gate-wide {
+  font-size: 15px;
+}
+
+/* ── 窄屏：等级框在左上角，进度条挪到第二行，别互相压住 ── */
+@media (max-width: 560px) {
+  #levelBox {
+    left: 8px;
+    top: 8px;
+    gap: 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+
+  #levelCells i {
+    width: 7px;
+    height: 10px;
+  }
+
+  #progress {
+    top: 46px;
+  }
+
+  #lockHint {
+    top: 86px;
+  }
+
+  body.touch #hudBtns {
+    top: 86px;
+  }
+
+  /* 触屏右上角的暂停按钮原来在 52 px（M7 时进度条还在第一行），进度条挪到第二行后要跟着往下 */
+  body.touch #pauseBtnTouch {
+    top: 86px;
+  }
+
+  /* 技能那一列再往下一点：360×640 这类矮窄屏上它原来的上沿（115 px）会碰到刚挪下来的暂停按钮 */
+  body.touch #skills {
+    top: 48%;
+  }
+
+  body.touch #player {
+    top: 140px;
+  }
+
+  #crouchBtn {
+    right: 12px;
+    width: 56px;
+    height: 56px;
+  }
+
+  .gate-box {
+    width: 44px;
+    height: 52px;
+    font-size: 24px;
+  }
+}
+
+/* ───────────── 难度选择（v0.9.0，开始面板） ───────────── */
+.diff {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.diff-label {
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+  color: #6b4a32;
+}
+
+.diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.diff-row button {
+  padding: 7px 14px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: 0 3px 0 var(--ink);
+  cursor: pointer;
+}
+
+.diff-row button.on {
+  color: #fff;
+  background: var(--indigo);
+}
+
+.diff-row button:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink);
+}
+
+.diff-blurb {
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6b4a32;
+  overflow-wrap: anywhere;
+}
+
+/* 开始面板多了难度这一块：矮屏上宁可卡片内滚动，也不要把按钮裁掉 */
+#start .card {
+  overflow-y: auto;
+}
+
+/* ───────────── 开场动画（v0.9.0） ───────────── */
+#introHint {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 92px;
+  z-index: 15;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: rgba(43, 43, 43, 0.72);
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+/* 演出期间把 HUD 收起来，画面留给唱片；暂停面板（Esc）与调试信息照常显示。
+   短提示也收起来：它和开场提示条都在屏幕中下方，会互相压住（短提示 1.6 秒就消失，演出期间不必显示）。 */
+body.intro #crosshair,
+body.intro #hudBtns,
+body.intro #skills,
+body.intro #hand,
+body.intro #levelBox,
+body.intro #progress,
+body.intro #player,
+body.intro #lockHint,
+body.intro #stick,
+body.intro #crouchBtn,
+body.intro #pauseBtnTouch,
+body.intro #toast {
+  display: none;
+}
