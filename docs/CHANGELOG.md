@@ -8,11 +8,11 @@
 
 - 改动：`README.md` 开头加「项目说明」一段、末尾加「许可与制作」一节；新增 `LICENSE`（MIT，Copyright (c) 2026 dongxu_liu）；`package.json` 加 `"license": "MIT"` 并更新 `description`；面板项目描述与 gitee 仓库简介同步。
 - 2026-12-30 同日：gitee 仓库改为**公开**；commit `395a2ac`（v0.9.2 + 项目说明/MIT）已推送 gitee `master`；新建 **GitHub 公开仓** `ldxBasara/record-store-rescue`（remote `github`，推送 `master` 与 tag `v0.9.0`、`v0.9.1`；主页指向线上试玩，topics: threejs / rapier / webgl / game / single-file-html）。
-- 未动代码 / 产物 / 线上页面（线上仍是 v0.9.1）；v0.9.2 代码改动仍未 commit、未发版。
+- 未动代码 / 产物 / 线上页面（当时线上仍是 v0.9.1）；随后 v0.9.2 相关改动提交为 `395a2ac` 并已发版上线（见上）。
 
-## v0.9.2 幽灵打工不再抢镜头 + 面朝货架 + 玩家步数（2026-12-30，未发版）
+## v0.9.2 幽灵打工不再抢镜头 + 面朝货架 + 玩家步数（2026-12-30，已发版）
 
-用户 2026-12-30 15:20 提的 3 条，全部实现并在内置浏览器实开验收。**没有 commit、没有 tag、没有部署**——线上仍是 v0.9.1。产物 5.58 MB（sha256 `296c8699ce3d5a4c1bdf81e60f02c5eb382332b6f5f4791d3ee9902b7b162be9`）。
+用户 2026-12-30 15:20 提的 3 条，全部实现并在内置浏览器实开验收。**2026-12-30 16:07 已发版**：tag `v0.9.2`，commit `395a2ac`（feat）+ `2b94118`（docs）+ 发版文档提交；gitee 公开仓（`dongxu_liu/record-store-rescue`）与 GitHub 公开仓（`ldxBasara/record-store-rescue`）双远端；线上 `https://record-store-rescue.space.mcode.cn`（节点 `478909154521259`）就地更新。产物 5.58 MB（sha256 `296c8699ce3d5a4c1bdf81e60f02c5eb382332b6f5f4791d3ee9902b7b162be9`）。
 
 **需求 → 改法**
 
@@ -34,7 +34,14 @@
 - flushGhost：手里 2 张 → 放技能 0.4 s 后 `requestSave(true)` → 手牌仍 0、`ok` +2、states [2,2]、`ghostBusy=false`、幽灵收起。
 - 回归：`verify-v092-a/b/c`（六档视口 `problems: []`、13 行木板全部刻出）、`verify-v091-a/c/d` 全过；`check-globals` 退出码 0；控制台 0 条。
 
-**没做 / 留到后面**：没有 commit、没有 tag、没有部署（线上仍是 v0.9.1）；步数不进存档；真机触屏未验（沿用旧结论）。
+**发版记录（2026-12-30 16:07）**
+
+- git：`395a2ac`（`feat: v0.9.2 幽灵打工去镜头/面朝货架/玩家步数 + 项目说明与 MIT 许可证`）+ `2b94118`（docs 登记 GitHub 远端）已推 gitee 与 GitHub；附注 tag `v0.9.2`（指向 `395a2ac`，双远端都推）；gitee 仓 2026-12-30 改为**公开**，GitHub 公开仓 `ldxBasara/record-store-rescue`（gh 登录 `ldxBasara`）新建。
+- 部署：`website_deploy` 就地更新节点 `478909154521259`（主域名不变）；发布内容 `dist/site/index.html` 与验收用 `dist/record-store-rescue.html` 逐字节一致（sha256 `296c8699…`，本地 5,846,697 字节）。
+- 线上实开（内置浏览器新开临时标签页，只读，未动用户标签页）：线上文件 5,853,225 字节（本地 5,846,697 + 平台注入 6,528），含 `setFacingYaw`（2 处）、无 `ghostView`；`window.__rsr` 里 `'ghostView' in skills === false`、`ghostTarget` / `spirit.setFacingYaw` / `walk` 都在、`facingYaw=null`、`finale` / `levelFx` / `ghostRec` 在；四个 tab、结算面板、PC 布局（`#hudBtns` 隐藏、右上角暂停可见）、四个新技能名；开始面板正常。控制台 0 条 warning / error；网络 3 条 = 文档 + 平台 page-view（204）+ 水印 `data:` 图。
+- 面板：pin 从 v0.9.1 挪到 **v0.9.2**（`4722edd2-30d2-419d-9c7b-127305d25db4`）；新建 `v0.9.3`（`63eb5e6a-22eb-47a3-843f-a46412b9a37c`，`isCurrent=0`）给后续新卡挂；5 份文档再同步。
+
+**没做 / 留到后面**：步数不进存档；真机触屏未验（沿用旧结论）。
 
 ## v0.9.1 追评：幽灵打工优化、幽灵重塑、暂停面板 tab 化、通关庆祝与结算（2026-12-30，已随 v0.9.1 发版）
 
