@@ -9,7 +9,8 @@ export function createShelf(layout, state) {
   const occupant = new Int16Array(n).fill(-1); // 槽位 s 上放的是哪张唱片（-1 = 空）
   const slotOf = new Int16Array(n).fill(-1); // 唱片 r 现在在哪个槽位（-1 = 不在架上）
   const albumDone = new Uint8Array(catalog.albums.length);
-  const stats = { ok: 0, bad: 0, albums: 0 };
+  const stats = { ok: 0, bad: 0, albums: 0, badPlaces: 0, wrongRecords: 0 }; // v0.9.1 追评：后两个给结算用
+  const everWrong = new Uint8Array(n); // 这张唱片有没有放错过（至少一次）
 
   /** 重新判定一个专辑是否全部正确归位；返回标记是否变了 */
   function refreshAlbum(a) {
@@ -46,7 +47,14 @@ export function createShelf(layout, state) {
       const ok = s === r;
       state[r] = ok ? SLOT_OK : SLOT_BAD;
       if (ok) stats.ok++;
-      else stats.bad++;
+      else {
+        stats.bad++;
+        stats.badPlaces++;
+        if (!everWrong[r]) {
+          everWrong[r] = 1;
+          stats.wrongRecords++;
+        }
+      }
       const a = catalog.recordToAlbum[r];
       const changed = refreshAlbum(a);
       return { ok, album: a, albumChanged: changed };
@@ -75,6 +83,9 @@ export function createShelf(layout, state) {
       stats.ok = 0;
       stats.bad = 0;
       stats.albums = 0;
+      stats.badPlaces = 0;
+      stats.wrongRecords = 0;
+      everWrong.fill(0);
     },
 
     /**
@@ -88,6 +99,9 @@ export function createShelf(layout, state) {
       stats.ok = 0;
       stats.bad = 0;
       stats.albums = 0;
+      stats.badPlaces = 0;
+      stats.wrongRecords = 0;
+      everWrong.fill(0);
       for (let r = 0; r < n; r++) {
         const s = slotOfSaved[r];
         if (s < 0 || s >= n || occupant[s] >= 0) continue;

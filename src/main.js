@@ -26,6 +26,8 @@ import { createSave } from './game/save.js';
 import { createTurntable } from './game/turntable.js';
 import { createDemo } from './game/demo.js';
 import { createIntro } from './game/intro.js';
+import { createFinale } from './game/finale.js';
+import { createLevelFx } from './gfx/levelfx.js';
 import { doorSwing } from './gfx/door-swing.js';
 import { createMusic } from './audio/music.js';
 import { createAim } from './physics/pick.js';
@@ -37,7 +39,7 @@ import { createPhysics } from './physics/world.js';
 import { createInput } from './input/pointer.js';
 import { createStick } from './input/touch.js';
 import { createHud, formatElapsed } from './ui/hud.js';
-import { HAND, LOCK, PLAYER, SAVE, QUALITY, DEMO, DIFFICULTY, INTRO } from './config.js';
+import { HAND, LOCK, PLAYER, SAVE, QUALITY, DIFFICULTY, INTRO } from './config.js';
 
 const params = new URLSearchParams(location.search);
 const DEBUG = params.has('debug'); // ?debug=1：显示调试信息、保留绘制缓冲
@@ -148,6 +150,7 @@ async function boot() {
   const slots = createSlots(gfx, layout);
   const ghost = createGhost(gfx);
   const spirit = createSpirit(gfx); // v0.8.0：幽灵技能的小幽灵
+  const levelFx = createLevelFx(gfx); // v0.9.1 追评：升级光环
   const highlight = createHighlight(gfx, layout, records, slots.numTex);
 
   const stats = { fps: 0, frameMs: 0, calls: 0, triangles: 0, buildMs: 0, layoutId: LAYOUTS[0].id };
@@ -164,6 +167,8 @@ async function boot() {
   let demo = null;
   let panelNote = ''; // 暂停面板里「存档」区的一句话结果（面板开着时短提示被遮罩盖住）
   const demoCam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, init: false }; // 演示模式镜头跟随的平滑状态（v0.8.0）
+  const ghostCam = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0, init: false }; // 幽灵打工镜头跟随的平滑状态（v0.9.1）
+  let finale = null; // 通关庆祝与结算（v0.9.1 追评）
 
   /** 某档难度下有哪几套布局（全局下标）；只有地震有 2 套，所以只有它能「换一批」 */
   const layoutsOf = (id) => LAYOUTS.map((l, i) => (l.difficulty === id ? i : -1)).filter((i) => i >= 0);
@@ -212,6 +217,11 @@ async function boot() {
     onDeleteSlot: (slot) => deleteSlot(slot),
     onRestart: () => restart(),
     onSwap: () => swap(),
+    onSkills: () => openSkillsPanel(), // 侧边「技能」按钮：直接切到技能 tab
+    onSettleClose: () => {
+      finale.close();
+      input.requestLock(); // 收起木板后接着玩
+    },
     onSkillUpgrade: (which) => {
       if (skills && skills.upgrade(which)) hud.renderSkillPanel(skills.snapshot());
     },
@@ -225,9 +235,13 @@ async function boot() {
       refreshPanel();
     },
   });
+  finale = createFinale({ gfx, spirit, hud, getRows: settleRows }); // 通关庆祝与结算（v0.9.1 追评）
   applyQuality(qualityId, false); // 启动时应用记住的画质档（房间与描边网格此时都已建好）
   actions = createActions({ camera: gfx.camera, layout, physics, hand, state, records, flights, hud, catalog, shelf, aim, ghost, slots });
-  skills = createSkills({ catalog, state, hand, physics, records, flights, shelf, player, actions, hud, highlight, layout, slots, spirit });
+  skills = createSkills({
+    catalog, state, hand, physics, records, flights, shelf, player, actions, hud, highlight, layout, slots, spirit,
+    onLevelUp: () => levelFx.play(player.state.x, player.state.z), // v0.9.1 追评：升级光环
+  });
   turntable = createTurntable({
     catalog,
     state,
@@ -380,7 +394,7 @@ async function boot() {
       return;
     }
     if (skills.ghostBusy()) {
-      panelNote = '幽灵正在归位，等它忙完再开演示';
+      panelNote = '幽灵打工正在归位，等它忙完再开演示';
       refreshPanel();
       return;
     }
@@ -401,6 +415,8 @@ async function boot() {
   function loadSave(manual, slot) {
     demo.cancel(); // 演示中途读档：先放弃演示（飞行由 save.apply 的 flights.clear() 清掉）
     intro.cancel(); // 开场动画中途读档：直接放弃演出（读档不播）
+    if (finale) finale.reset();
+    if (actions) actions.resetCounts();
     const target = slot > 0 ? slot : save.lastSlot();
     const d = save.read(target);
     if (!d) {
@@ -437,6 +453,8 @@ async function boot() {
   /** 回到当前这批唱片的震后布局，一切清零 */
   function resetWorld() {
     demo.cancel(); // 演示中途重开 / 换一批：先放弃演示
+    if (finale) finale.reset();
+    if (actions) actions.resetCounts();
     state.fill(0);
     hand.clear();
     flights.clear();
@@ -458,17 +476,71 @@ async function boot() {
     hud.setProgress({ ok: 0, bad: 0, total: catalog.recordCount });
   }
 
+  /** 侧边「技能」按钮（v0.9.1 追评）：打开暂停面板并直接切到技能 tab */
+  function openSkillsPanel() {
+    if (!started || finale.active) return;
+    hud.setPauseTab('skills');
+    setPause(true);
+  }
+
+  /** 通关结算的数据行（v0.9.1 追评）：木板上一条条刻出来 */
+  function settleRows() {
+    const snap = skills.snapshot();
+    const u = skills.uses;
+    const c = actions.counts;
+    const total = catalog.recordCount;
+    const uses = u.hint1 + u.hint2 + u.summon + u.ghost;
+    const firstTry = total - shelf.stats.wrongRecords;
+    return [
+      { k: '用时', v: formatElapsed(elapsedMs) },
+      { k: '难度', v: difficultyLabel() },
+      { k: '完成', v: `${shelf.stats.ok} / ${total} 张 · ${catalog.albums.length} 个专辑` },
+      { k: '等级', v: `Lv ${snap.level}` },
+      { k: '技能使用', v: `共 ${uses} 次` },
+      { k: '· 高亮唱片', v: `${u.hint1} 次` },
+      { k: '· 高亮货架', v: `${u.hint2} 次` },
+      { k: '· 召唤到手', v: `${u.summon} 次` },
+      { k: '· 幽灵打工', v: `${u.ghost} 次` },
+      { k: '一次摆对', v: `${firstTry} 张` },
+      { k: '摆错过', v: `${shelf.stats.wrongRecords} 张（共 ${shelf.stats.badPlaces} 次）` },
+      { k: '拾取 / 丢弃', v: `${c.pick} 次 / ${c.drop} 次` },
+    ];
+  }
+
+  /**
+   * 重新开始（v0.9.1 改）：不再原地重置 + 播开场，而是退出这一局、回到**没选难度**的主菜单（开始面板）。
+   * 玩家在主菜单重新选难度 → 点「进入店铺」才开始新局（走 startNew，照旧播开场动画）。
+   * 存档槽位里的存档不动（存档是玩家的东西，只在槽位行上单独删）。
+   */
   function restart() {
-    if (paused) setPause(false); // 暂停面板里点的：先关面板，演出才看得见
-    resetWorld();
-    // v0.8.0：重新开始不再清存档（存档是玩家的东西，槽位里单独删除）
-    if (!started) hud.setStartMode({ loaded: false });
-    else {
-      startIntro(); // v0.9.0：重新开始也播一遍开场动画（点一下可跳过）
-      hud.toast('已重新开始（存档保留）');
-      panelNote = '已重新开始，存档保留';
-      refreshPanel();
+    if (!started) {
+      // 已经在主菜单（开始面板里的次按钮「重新开始」）：清掉已选难度，回到「没选难度」的样子
+      pickedId = null;
+      showStart();
+      return;
     }
+    intro.cancel(); // 开场动画中途点重开：放弃演出
+    if (paused) {
+      // 暂停面板里点的：只关面板，不请求鼠标锁定（马上要回主菜单点按钮）
+      paused = false;
+      hud.setPausePanel(false, null);
+    }
+    resetWorld(); // 放弃这一局：世界回到布局初始（手牌清空、进度归零、玩家回出生点）
+    started = false; // 先置未开始：下面放开鼠标触发的锁变化不会再弹暂停面板
+    input.exitLock(); // 放开鼠标，主菜单才能点
+    music.setPaused(true);
+    actions.setEnabled(false); // 收起准星影子与作业模式
+    highlight.hideRecords();
+    highlight.hideTarget();
+    hud.setLockHint('');
+    hud.setPlayerBar(null);
+    panelNote = '';
+    // 主菜单：没选难度（四个难度按钮都不高亮，说明行提示先选一个难度）
+    pickedId = null;
+    menuSaveDifficulty = null;
+    hud.setStartMode({ loaded: false });
+    showStart();
+    hud.showStart();
   }
 
   function swap() {
@@ -511,10 +583,10 @@ async function boot() {
   // ── 启动：旧单键存档先迁移到槽位 1，再看最近使用的槽位里有没有能读的档 ──
   save.migrate();
   const bootErr = loadSave(false);
-  const bootSaveDifficulty = bootErr ? null : difficultyId; // 读到的存档是什么难度（没有就是 null）
+  let menuSaveDifficulty = bootErr ? null : difficultyId; // 开始面板上显示的「存档难度」（没有就是 null；v0.9.1 起可变）
   if (!bootErr) pickedId = difficultyId; // 有存档：开始面板默认选中存档的难度，主按钮就是「继续」
   const showStart = () =>
-    hud.setStartDifficulty({ levels: DIFFICULTY.levels, picked: pickedId, saveDifficulty: bootSaveDifficulty });
+    hud.setStartDifficulty({ levels: DIFFICULTY.levels, picked: pickedId, saveDifficulty: menuSaveDifficulty });
   showStart();
   hud.setStartMode({
     loaded: !bootErr,
@@ -539,9 +611,19 @@ async function boot() {
     }
     showStart();
   });
-  hud.onStart((mode) => (mode === 'new' ? startNew(pickedId) : continuePlay()));
+  hud.onStart((mode) => {
+    if (mode !== 'new') {
+      continuePlay();
+      return;
+    }
+    if (!pickedId) {
+      hud.toast('先选一个难度'); // 主菜单没选难度时点主按钮：只给提示，不开始
+      return;
+    }
+    startNew(pickedId);
+  });
   input.onLockChange((locked, failed) => {
-    if (AUTO || !started) return;
+    if (AUTO || !started || finale.active) return;
     // 锁不上（failed）时不弹面板：画面上常驻一条提示，玩家点一下画面就会再试一轮
     if (failed) return;
     if (!locked) setPause(true); // Esc 收走了鼠标 = 暂停
@@ -570,6 +652,7 @@ async function boot() {
     backAtlas, turntable, turntableView, music, demo, startDemo, stopDemo, saveToSlot, deleteSlot, castSkill,
     applyQuality, QUALITY, decor,
     intro, startNew, continuePlay, DIFFICULTY, layoutsOf, doorSwing, // v0.9.0
+    levelFx, finale, // v0.9.1 追评：升级光环 / 通关庆祝
     get quality() {
       return qualityId;
     },
@@ -603,34 +686,46 @@ async function boot() {
   let demoWas = false; // 上一帧演示是否在跑（用于「停下来就存一份」）
 
   /**
-   * 演示模式镜头跟随（v0.8.0）：镜头移到目标槽位正前方、看向正在飞的那张；位置与视线都做平滑。
-   * 演示期间不响应玩家移动（镜头由演示接管）；演示一停就回到玩家视角。
+   * 镜头接管（v0.8.0 演示模式；v0.9.1 抽成通用，演示与幽灵打工共用）：把相机平滑到 view() 给的位姿。
+   * view 返回 { px, py, pz, lx, ly, lz, posRate, lookRate, cut? }；cam 是这份平滑的状态。
+   * 默认首次从当前镜头起步（不瞬移）；view.cut 为真时第一帧直接切过去（幽灵打工：镜头切到幽灵附近）。
+   * 没有 view（没人接管）时由主循环把 cam.init 复位，下一次重新起步。
    */
-  function applyDemoView(dt) {
-    const v = demo.view();
+  function applyCineView(dt, v, cam) {
     if (!v) return;
-    if (!demoCam.init) {
-      // 从玩家当前的镜头位姿起步（不瞬移）：位置取相机位置，视线目标取相机正前方 1 m
-      const m = gfx.camera.matrixWorld.elements;
-      const c = gfx.camera.position;
-      demoCam.x = c.x;
-      demoCam.y = c.y;
-      demoCam.z = c.z;
-      demoCam.lx = c.x - m[8];
-      demoCam.ly = c.y - m[9];
-      demoCam.lz = c.z - m[10];
-      demoCam.init = true;
+    if (!cam.init) {
+      if (v.cut) {
+        // 直接切过去
+        cam.x = v.px;
+        cam.y = v.py;
+        cam.z = v.pz;
+        cam.lx = v.lx;
+        cam.ly = v.ly;
+        cam.lz = v.lz;
+        cam.init = true;
+      } else {
+        // 从当前的镜头位姿起步（不瞬移）：位置取相机位置，视线目标取相机正前方 1 m
+        const m = gfx.camera.matrixWorld.elements;
+        const c = gfx.camera.position;
+        cam.x = c.x;
+        cam.y = c.y;
+        cam.z = c.z;
+        cam.lx = c.x - m[8];
+        cam.ly = c.y - m[9];
+        cam.lz = c.z - m[10];
+        cam.init = true;
+      }
     }
-    const kp = 1 - Math.exp(-DEMO.view.posRate * dt);
-    const kl = 1 - Math.exp(-DEMO.view.lookRate * dt);
-    demoCam.x += (v.px - demoCam.x) * kp;
-    demoCam.y += (v.py - demoCam.y) * kp;
-    demoCam.z += (v.pz - demoCam.z) * kp;
-    demoCam.lx += (v.lx - demoCam.lx) * kl;
-    demoCam.ly += (v.ly - demoCam.ly) * kl;
-    demoCam.lz += (v.lz - demoCam.lz) * kl;
-    gfx.camera.position.set(demoCam.x, demoCam.y, demoCam.z);
-    gfx.camera.lookAt(demoCam.lx, demoCam.ly, demoCam.lz);
+    const kp = 1 - Math.exp(-v.posRate * dt);
+    const kl = 1 - Math.exp(-v.lookRate * dt);
+    cam.x += (v.px - cam.x) * kp;
+    cam.y += (v.py - cam.y) * kp;
+    cam.z += (v.pz - cam.z) * kp;
+    cam.lx += (v.lx - cam.lx) * kl;
+    cam.ly += (v.ly - cam.ly) * kl;
+    cam.lz += (v.lz - cam.lz) * kl;
+    gfx.camera.position.set(cam.x, cam.y, cam.z);
+    gfx.camera.lookAt(cam.lx, cam.ly, cam.lz);
     gfx.camera.updateMatrixWorld();
   }
 
@@ -639,17 +734,33 @@ async function boot() {
     last = now;
 
     input.poll();
-    if (inp.pause && !hud.isGateOpen()) setPause(!paused); // 密码门开着时 Esc 归密码门
+    if (inp.pause && !hud.isGateOpen() && !finale.active) setPause(!paused); // 密码门 / 通关庆祝时 Esc 不切暂停
     if (started && !paused) {
       if (intro.running) {
         // 开场动画（v0.9.0）：视角停在玩家位姿，只推进演出（唱片 / 门 / 镜头抖动）；不走动、不计时、不存档
         player.apply();
         intro.update(dt);
+      } else if (finale.active) {
+        // 通关庆祝（v0.9.1 追评）：镜头绕店 → 小幽灵礼花 → 木板结算；玩家 / 动作 / 技能 / 计时全停
+        finale.update(dt);
       } else {
-        if (demo.running) {
-          applyDemoView(dt); // 演示期间镜头由演示接管
+        // 镜头接管（v0.9.1）：演示模式看目标槽位；幽灵打工看小幽灵；都没有就回到玩家视角
+        const demoOn = demo.running;
+        const demoV = demoOn ? demo.view() : null;
+        const ghostV = demoOn ? null : skills.ghostView();
+        if (demoV) {
+          applyCineView(dt, demoV, demoCam);
+          ghostCam.init = false;
+        } else if (ghostV) {
+          applyCineView(dt, ghostV, ghostCam);
+          demoCam.init = false;
+        } else if (demoOn) {
+          // 演示进行中、但这一帧没有正在处理的那张（两张之间的 50 ms 空隙）：镜头停在原地，
+          // 不能落进「回到玩家视角」那一支，否则每张唱片之间都会闪回玩家画面一帧
+          ghostCam.init = false;
         } else {
           demoCam.init = false;
+          ghostCam.init = false;
           player.update(dt, inp);
           player.apply();
           gfx.camera.updateMatrixWorld();
@@ -657,7 +768,7 @@ async function boot() {
         demo.update(dt); // M6：演示自己推进（一张落地后再起飞下一张）
         if (demoWas && !demo.running) requestSave(false); // 演示停下来（或跑完）就把进度存一份
         demoWas = demo.running;
-        actions.setEnabled(!demo.running); // 演示期间不能拾取 / 摆放 / 取回 / 丢弃 / 轮换
+        actions.setEnabled(!demo.running && !ghostV); // 镜头被接管期间不能拾取 / 摆放 / 取回 / 丢弃 / 轮换
         actions.update(dt, inp);
         if (inp.skill === 1) skills.castHint1(); // 演示期间技能自己会拒绝并给提示
         else if (inp.skill === 2) skills.castHint2();
@@ -685,11 +796,19 @@ async function boot() {
             if (retryIn <= 0) requestSave(false);
           }
         }
+        // 通关检测（v0.9.1 追评）：3200 张全部归位、没有唱片还在飞 → 进入庆祝
+        if (!finale.done && !demo.running && shelf.stats.ok >= catalog.recordCount && flights.count() === 0) {
+          finale.start(settleRows());
+          actions.setEnabled(false);
+          input.exitLock();
+          hud.setLockHint('');
+        }
       }
     }
+    if (started && !paused) levelFx.update(dt);
     records.flush();
     hud.setPlayerBar(started && !paused ? turntable.hudInfo() : null);
-    hud.setLockHint(started && !paused && !AUTO && !inp.locked && !inp.touch && !demo.running ? LOCK.hint : '');
+    hud.setLockHint(started && !paused && !AUTO && !inp.locked && !inp.touch && !demo.running && !finale.active ? LOCK.hint : '');
     hud.setDemo(demo.info());
     gfx.render();
     input.endFrame();
@@ -721,7 +840,7 @@ async function boot() {
             `物理 ${physics.stats.stepMs.toFixed(2)} ms  活跃刚体 ${physics.activeCount}  ` +
             `准星 ${aimText}  手牌 ${hand.size()}/${HAND.max}\n` +
             `归位 ${shelf.stats.ok}/${catalog.recordCount}  错放 ${shelf.stats.bad}  整辑专辑 ${shelf.stats.albums}/${catalog.albums.length}  模式 ${actions.mode || '—'}\n` +
-            `技能 提示① Lv${sk.skills.hint1.lv}  提示② Lv${sk.skills.hint2.lv}（${sk.skills.hint2.granLabel}）  召唤 Lv${sk.skills.summon.lv}  幽灵 Lv${sk.skills.ghost.lv}\n` +
+            `技能 高亮唱片 Lv${sk.skills.hint1.lv}  高亮货架 Lv${sk.skills.hint2.lv}（${sk.skills.hint2.granLabel}）  召唤到手 Lv${sk.skills.summon.lv}  幽灵打工 Lv${sk.skills.ghost.lv}\n` +
             `等级 ${sk.level}（${sk.done}/${sk.need}）  技能点 ${sk.points}  累计 ${sk.everCount} 辑\n` +
             `唱片机 ${turntable.record >= 0 ? `${actions.describe(turntable.record)} 第 ${turntable.seq + 1} 首` : '空'}` +
             `  ${turntable.playing ? '播放中' : '停止'}${turntable.near ? '  在旁边' : ''}  音频 ${music.state}  已循环 ${music.loops} 轮\n` +

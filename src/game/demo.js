@@ -211,24 +211,24 @@ export function createDemo({ catalog, layout, state, physics, records, flights, 
   }
 
   /**
-   * 镜头跟随（v0.8.0）：演示期间镜头该站哪、该看哪。
-   * 位置 = 目标槽位正前方 DEMO.view.dist 米、抬高 DEMO.view.lift（夹在 minY / maxY 之间）；
-   * 视线 = 正在飞的那张唱片（弹开阶段看被弹开的那张）。没有正在处理的那张时返回 null。
+   * 镜头跟随（v0.8.0；v0.9.1 改）：演示期间镜头该站哪、该看哪。
+   * 位置 = 目标槽位正前方 DEMO.view.dist 米、高度固定 DEMO.view.camY（不随槽位高低上下动）；
+   * 视线 = 唱片要落进去的那个槽位点（不再盯正在飞的那张，免得视线上下大幅摆动）。没有正在处理的那张时返回 null。
    * 位置与视线的平滑由调用方（main.js）做。
    */
   function view() {
     if (!running || !cur) return null;
     const s = cur.r; // 目标槽位 = 这张唱片自己的槽位
-    const r = cur.stage === 'eject' && cur.ej ? cur.ej.x : s;
     const face = layout.faces[layout.slotFace[s]];
-    records.poseOf(r, from);
     return {
       px: sp[s * 7] + face.n[0] * DEMO.view.dist,
-      py: Math.min(DEMO.view.maxY, Math.max(DEMO.view.minY, sp[s * 7 + 1] + DEMO.view.lift)),
+      py: DEMO.view.camY,
       pz: sp[s * 7 + 2] + face.n[2] * DEMO.view.dist,
-      lx: from[0],
-      ly: from[1],
-      lz: from[2],
+      lx: sp[s * 7],
+      ly: sp[s * 7 + 1],
+      lz: sp[s * 7 + 2],
+      posRate: DEMO.view.posRate,
+      lookRate: DEMO.view.lookRate,
     };
   }
 

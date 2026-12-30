@@ -2,6 +2,102 @@
 
 > 只记落地的东西。未发版（无 commit / tag / 部署）时写里程碑与日期。
 
+## v0.9.1 追评：幽灵打工优化、幽灵重塑、暂停面板 tab 化、通关庆祝与结算（2026-12-30 下午，未发版）
+
+用户 2026-12-30 下午提的 10 条，全部实现并在内置浏览器实开验收；幽灵新造型另请独立监工（verifier agent）读图审核通过。**没有 commit、没有 tag、没有部署**——线上仍是 v0.9.0。产物 5.58 MB（sha256 `7d5b8537dc6b0ccf4199c1128be44d6877914d1eac468cd5bcf86d043941809f`）。
+
+**需求 → 改法**
+
+| # | 需求 | 改法 |
+|---|---|---|
+| ① | 幽灵动画太快看不清、看不到恢复的是哪张 → 拉长；移动到被恢复的唱片附近；被恢复的唱片用蓝色边框高亮 | `config.js`：`SKILLS.ghostFlySec` 1.1→1.35、`ghostGapSec` 0.07→0.28；幽灵改成**串行**（一张落地隔 0.28 s 再起下一张，`ghostFlying===0` 才扣 `ghostGap`）；`skills.update` 每帧 `records.poseOf(ghostCur)` → `spirit.snapTo(唱片 + 上方 0.28 m)` + `highlight.setGhostTarget(pose)`；`highlight.js` 新增 `ghostRec`（12 条细盒拼的蓝色唱片外框 `#4da3ff`、比唱片大 16 mm、`renderOrder 23`）与 `setGhostTarget / hideGhostTarget`；`landGhost` / `clearTransient` / `flushGhost` 收起 |
+| ② | 幽灵优先级：手里的 → 补齐玩家已摆上一部分的专辑 → 随机 | `skills.castGhost` 三段挑片：手牌栈顶往下（槽位空才选）→ 按专辑序扫「0 < 已正确归位 < 专辑张数」的专辑，把缺的（可归位的）补进队列 → 余下名额从可归位的地面唱片里随机抽；`want = ghostCount()` 仍是地面张数上限（手牌不占名额） |
+| ③ | 暂停菜单重新设计，加 tab 切换 | `index.html` 的 `#pausePanel` 改「页头 + `.ptabs`（技能 / 存档 / 设置 / 操作说明）+ `#tabBody` 四个 `.tab` + 底部「继续」」；`hud.js` 新增 `pauseTab / setPauseTab / applyTab`（打开时渲染当前 tab，默认「技能」）；`style.css` 两栏栅格改单栏 560 px + tab 样式 |
+| ④ | 屏幕侧面菜单加「技能」按钮，点了直接切到技能 tab | `#hudBtns` 加 `#hudSkillBtn`「技能」；`hud.js` 绑 `onSkills`；`main.js` 的 `openSkillsPanel()` = `setPauseTab('skills') + setPause(true)` |
+| ⑤ | PC 端左侧不显示菜单，暂停按钮放右上角 | `style.css` `body:not(.touch) #hudBtns { display: none }`；右上角 `#pauseBtnTouch` 去掉 `hidden` 常显（PC 与触屏都能点，PC 点了打开暂停面板）；`hud.setTouch` 不再切 `pauseBtnTouch.hidden` |
+| ⑥ | 幽灵建模太丑 → 圆脑袋（球被布盖住）+ 两个小手、白色、按 4 张参考图重设计、找监工审核 | `spirit.js` 重写：`LatheGeometry` 圆头布裙（下摆 sin 波浪 + 白→浅灰蓝顶点色渐变）+ 两只小球手 + 脸（顶点色图形并进身体同一块网格，可切 idle / happy / wow / wink）+ 礼花筒 `popper`（条纹圆锥 + 环，`setPopper`）；新增 `snapTo / popperTip / face / popperOn`；监工审核 8.0/10 通过 |
+| ⑦ | 高亮唱片时也高亮唱片边框 | `highlight.js` 的 `boxes` 几何改成「盒体 + 4 条边框」（顶点色 RGBA：盒体 alpha 0.5、边框 `#ffe066` alpha 1；`HIGHLIGHT.recordBorder*`），仍是一块几何 1 次 draw call |
+| ⑧ | 升级时角色周围升起特效圈，提示文字再大一些 | 新 `src/gfx/levelfx.js`：`Torus` 平放（0.45 / 0.03、`#ffd84a`、`depthTest: false`、`renderOrder 30`），1.05 s 内 y 0.22→2.17、scale 0.65→2.25、opacity 0.9→0；`skills.recount` 升级时调 `onLevelUp(lv)` → `main.js` 的 `levelFx.play(player.x, player.z)`；`#levelUp` 字号 18→24 px |
+| ⑨ | 通关：镜头先绕店一圈 → 小幽灵拿礼花筒连放多个礼花（表情要有变化） | 新 `src/game/finale.js`：`orbit`（6.5 s，半径 6.6 / 高 3.3 绕 (0,0) 看 (0,1.2,0)）→ `move`（0.9 s 到舞台机位 `[0,1.82,2.1]` 看 `[-0.55,1.8,0]`）→ `stage`：每 0.72 s 从 `spirit.popperTip` 喷 26–33 片礼花（`InstancedMesh` 170 片、7 色、重力 7.5），每 0.72 s 轮换表情 `happy / wow / wink`；`body.finale` 收起 HUD；主循环完成检测 `ok >= 3200 且 flights.count()===0` → `finale.start(settleRows())`；Esc / 暂停 / 锁定回调在庆祝期间都拦住 |
+| ⑩ | 显示结算界面：木板背景 + 标题 + 数据挨个「刻」出来，后面礼花不要停 | `index.html` 的 `#settlePanel`（`.board` + `.board-kicker`「3200 / 3200 · ALL DONE」+ `.board-title`「整理完成！」+ `#carveList` + `.board-foot` + `#settleClose`「收起木板，继续逛店」）；`style.css` 横向木板条背景 + 木纹渐变 + `.carve-list li` 的 clip-path 刻字动画（`120 + i×200 ms` 逐行加 `.on`）；`hud.setSettleRows / showSettle / hideSettle / settleShown`；舞台后 1.4 s 弹木板；`settleRows()` 12 行（用时 / 难度 / 完成 / 等级 / 技能使用共 N 次 + 四项分列 / 一次摆对 / 摆错过 / 拾取·丢弃）；`shelf.stats` 加 `wrongRecords / badPlaces`、`actions.counts` 记 `pick/place/retrieve/drop`；点「收起木板」→ `finale.close()` + 回玩家视角 + 恢复操作 |
+
+**我定的**：幽灵串行节奏（1.35 s/张 + 0.28 s 间隔）；蓝框颜色 `#4da3ff`；「补齐已摆一部分的专辑」按专辑序、只补槽位空的；脸从 canvas 贴图改成顶点色几何并进身体网格（省 1 次 draw call，最坏场景回到 30）；两只手颜色略暗一点（`#e2ecf6`）正面才分得出；通关镜头半径 6.6 m / 高 3.3 m / 一圈 6.5 s；礼花 170 片、7 色、每 0.72 s 一喷；木板 500 px 宽、12 行、每行 200 ms 刻出；「一次摆对」= 3200 − 摆错过张数；技能使用次数 / 错放计数不存档（读档清零，按当前会话统计）。
+
+**验证**（内置浏览器实开，`?debug=1` 固定一个 URL；逐项数值见 `docs/PRD.md` §18）
+
+- 脚本：`tools/verify-v092-a.js`（幽灵优先级 / 节奏 / 蓝框贴合 / 高亮边框 / 升级光环）、`-b.js`（暂停面板四 tab / 侧边「技能」/ PC 布局 / 六档视口 + 结算木板）、`-c.js`（通关全流程：绕店 → 舞台 → 礼花与表情 → 木板逐行刻字 → 收起恢复）、`tools/check-calls-v092.js`（最坏 draw call）、`tools/shot-v092-ghost.js` / `tools/shot-v092-stage.js`（出图）。
+- 幽灵优先级：预摆对专辑第 0 张 + 手里 1 张、幽灵 1 级（2 张）→ 该专辑前后状态 `[2,2,2,2,0,…]`、别的专辑 0 张被动、进度 1 → 4。节奏：手里 1 张 + 地上 2 张共 4.7 s；蓝框 26 个采样里 21 个可见、幽灵到蓝框距离恒 0.28 m（悬在唱片正上方）；结束后蓝框隐藏、幽灵淡出。
+- 高亮唱片边框：`boxes` 几何 120 顶点（盒体 24 顶点 alpha 0.5 + 边框 96 顶点 alpha 1）、`itemSize 4`、`vertexColors: true`。
+- 升级光环：7 次采样 y 1.04 → 2.17、opacity 0.69 → 0、scale 1.32 → 2.25、结束 `active=false`；`#levelUp` 字号 24 px。
+- 暂停 tab：PC 下 `#hudBtns` 不显示、右上角 `#pauseBtnTouch` 可见且点击打开面板（tab=skills）；四个 tab 真实点击逐个切换；触屏下 `#hudBtns` 一行含「技能」，先切到存档 tab 再点「技能」→ 回到技能 tab；六档视口 `problems: []`。
+- 通关：触发后 41 ms 进 `orbit`（`body.finale`，HUD 四项 `display: none`）；绕店 8 个采样 r 恒 6.6 / y 恒 3.3、角度持续推进一整圈；绕店中按 Esc 不暂停；`stage` 机位 `[0,1.82,2.1]`、视线 `(-0.253, -0.009, -0.967)`、幽灵在 `[0.55,1.86,0]` 拿礼花筒；表情 happy → wow → wink → happy 轮换；礼花存活数 33 → 64 → 92 → 72~98 持续波动（每 0.72 s 一喷）；木板舞台后约 1.4 s 出现、12 行在约 2.3 s 内从 0 逐行刻到 12（采样到 1,2,3,4,6,7,8,9,11,12）；木板在时礼花最少 72 片、表情又换了 3 次；点「收起木板」→ `active=false`、礼花清空、`body.finale` 移除、HUD 恢复、相机回玩家 `[7.5,1.6,6.9]`、popper 放下、表情回 idle；收起后还能正常拾取（手牌 1 → 2），不会再次触发庆祝。
+- draw call：最坏实测 **30**（高亮① 光柱 + 金框、高亮② 面片 + 幽灵身体/蓝框同场）；最初做出「身体 + 脸贴图」两个网格时是 31，把脸并进身体网格后回到 30。
+- 回归：`verify-v091-a.js`、`verify-v090-a.js`、`verify-v091-d.js`（已按新暂停面板更新：先点「存档」tab 再点「重新开始」、触屏「重开」前 `hud.setTouch(true)`）、`check-globals` 全过；控制台 0 条。
+
+**监工审核**（独立 verifier agent，只读审图 + 读 `spirit.js`）：**通过，综合 8.0/10**。逐项：圆头感 ✓（头顶圆穹、裙摆外张，略偏钟形）、布感 ✓（波浪下摆 + 白→浅灰蓝渐变，无竖褶，低模可接受）、两只小手 ✓（左右各一只灰蓝圆球手，可辨但像气泡）、白色 ✓（头顶取样 RGB 253,253,253）、与参考图 3 气质接近、四种表情一眼可辨、礼花筒贴在右手；**无必须修项**；可选加分 3 条：手改成小布袖 / 波浪指端、加竖褶或更深的下摆波浪、裙摆少透出蓝框。
+
+**浏览器实开抓到并修掉的缺陷**
+
+- **嘴巴被头挡住**（幽灵重塑第一版）：脸平面放在 R×0.985，比头部最鼓处（R×1.0）靠里 → 只有远离中心的两只眼睛露得出来，微笑 / 张嘴 / 圆嘴全被布挡住。修：脸挪到 R×1.06（布外面）；两只手也从 ±1.02R / z 0.42R 前移到 ±1.06R / z 0.52R 并调暗一档。
+- **draw call 31**（超 30 线）：脸改成顶点色几何并进身体网格（原先是身体 1 次 + 脸贴图 1 次）→ 最坏 30。
+- **结算木板背景像格子**：初版木板带竖向分隔线，实拍像表格；改成横向木板条（细缝 + 明暗交替 + 两条淡木纹），去掉竖线。
+- **`verify-v091-d.js` 过期**：暂停面板 tab 化后 `#pRestart` 在「存档」tab 里（默认显示「技能」tab），脚本点不到；PC 隐藏左侧菜单后 `#restartBtn` 也要先切触屏 UI。已更新脚本（不是产品缺陷）。
+
+## v0.9.1 追加：高亮光柱 / 高亮边框 / 重新开始回主菜单（2026-12-30 晚，未发版）
+
+用户 2026-12-30 晚提的三条，全部实现并在内置浏览器实开验收。**没有 commit、没有 tag、没有部署**——线上仍是 v0.9.0。
+
+**需求 → 改法**
+
+| # | 需求 | 改法 |
+|---|---|---|
+| ① | 提示唱片时，高亮的唱片向上发一个淡淡黄色的光柱 | `src/gfx/highlight.js` 新增 `beams` InstancedMesh（圆台 底半径 0.055 → 顶 0.115、高 1.9 m + 1×64 canvas 渐变贴图，淡黄 `0xffe680`、底部 alpha 0.42 向上渐隐到 0，竖直不随唱片朝向，`depthTest: false`、renderOrder 19）；与 `boxes` 同批在 `setRecords` / `hideRecords` 里更新；参数进 `HIGHLIGHT.beam*` |
+| ② | 提示货架时，高亮的货架显示一个更明显的边框 | `highlight.js` 的 `plane` 从单面片 + `scale` 改成一块 5 个四边形的米制几何（1 填充 + 4 条边框，顶点色 RGBA：填充 alpha 0.26/0.36/0.6、边框 `#ffdb4d` alpha 0.95），线宽 = 区域短边 × 0.09（夹 12–30 mm），与填充**同一块几何**（只多 0 draw call）；参数进 `HIGHLIGHT.frame*` |
+| ③ | 点击重新开始时的逻辑，改为回到没选难度时的主菜单 | `src/main.js` 的 `restart()`：不再原地 `resetWorld()` + 播开场；改为取消开场 / 演示 → 关暂停面板（不请求锁定）→ `resetWorld()` → `started=false` → `input.exitLock()` → 音乐暂停 → 收起作业 / 影子 / 高亮 → `pickedId=null` → `hud.setStartMode({loaded:false})` + `showStart()` + `hud.showStart()`；`hud.js` 支持 `picked=null`（四个难度都不高亮、说明「先选一个难度（选好后再点下面的按钮开新局）」、`primaryMode()` 把 `null` 当「继续」）、新增 `hud.showStart()`；`hud.onStart` 没选难度只弹提示「先选一个难度」 |
+
+**我定的**：光柱尺寸与透明度；边框线宽按区域大小夹在 12–30 mm、并进填充几何（独立网格会把最坏 draw call 顶到 31）；重新开始回到主菜单时按「首次进入」的样子显示（`loaded:false`、标题「震后唱片店」），存档不清、选难度后再点「进入店铺」开新局；主菜单里点「进入店铺」没选难度只提示不开始；回主菜单时 `resetWorld()` 把画面下的世界收拾回初始。
+
+**验证**（内置浏览器实开，`?debug=1`，固定一个 URL；产物 5.56 MB，sha256 `e1506ef4fd0c4786909e712f624164c2d1c24b6b119085922a98e89c8447ffab`）
+
+- 逐项数值见 `docs/PRD.md` §17；取证脚本 `tools/verify-v091-d.js`（几何 / 材质断言 + 像素探针 + 重新开始全流程）。
+- 光柱：9 张高亮 = 9 根；像素探针（唱片上方 0.6 m 处 11×11 像素）开 = (233, 194, 103)、关 = (210.6, 186.3, 157.3)。
+- 边框：几何包围盒 10.15 × 0.32 m（= 层粒度高亮区域）、顶点色 alpha 填充 0.26 / 边框 0.95；像素探针（上边缘中点 9×9）开 = (187.9, 152.2, 72.3)、关 = (141.8, 104.6, 69.1)。
+- 重新开始：真实点两次 → 回到「震后唱片店」主菜单，四个难度都不高亮、`picked=null`、`started=false`、`paused=false`、无鼠标锁定、玩家在出生点、手牌 0、用时 0；没选难度点主按钮只提示「先选一个难度」；点「大风」→ 进入店铺 → 开场 5.1 s 在播；HUD「重开」同样回主菜单；主菜单按住 W 不走、`elapsedMs` 0；存档槽位仍在。
+- draw call：高亮① + 高亮②（槽位粒度含编号）+ 影子 29；另一种视角下 30（≤ 30 线内）。之前单独做边框网格时是 31 → 合并进填充几何后达标。
+- 回归：`verify-v090-a.js`、`verify-v090-d.js`（六档视口 + 触屏三档 `problems: []`、静止 130 帧像素差 0）、`verify-v091-a.js` 全过；控制台 0 条；`check-globals` 退出码 0。
+
+**浏览器实开抓到并修掉的缺陷**
+
+- **draw call 超线（31）**：边框做成独立 `frame` 网格时，最坏场景 31 > 30。改成把边框并进高亮面片同一块几何（顶点色带 alpha）→ 29–30。
+- `verify-v090-b.js` / `-c.js` 里「点重新开始后播开场」的两步随本次需求改变，文件头加了「部分过期」横幅。
+
+## v0.9.1 技能改名 + 幽灵打工镜头 + 演示模式镜头（2026-12-30，未发版）
+
+用户 2026-12-30 提的三条，全部实现并在内置浏览器实开验收。**没有 commit、没有 tag、没有部署**——线上仍是 v0.9.0（sha256 `4870572e…`）。
+
+**需求 → 改法**
+
+| # | 需求 | 改法 |
+|---|---|---|
+| ① | 4 个技能名字分别改为：高亮唱片 / 高亮货架 / 召唤到手 / 幽灵打工 | 技能按钮 `.skill-name` × 4 + `title`、暂停面板 `.skill-title` × 4、`#keysHelp` 的技能行；`skills.js` 的提示文案（`高亮唱片：…` / `高亮货架：…` / `幽灵打工还在忙` / `幽灵打工：…`）；`main.js` 的调试行与面板提示。键位、`key`、`id`、存档字段都不动 |
+| ② | 使用幽灵打工时，镜头切到幽灵附近 | `spirit.js` 暴露 `position`；`skills.js` 记下 `ghostAnchor`（小幽灵的停靠点 = 槽位正前方 0.57 m）并新增 `ghostView()`：镜头位置 = 停靠点沿槽位面法线往店里退 1.5 m、抬高 0.45 m（夹 1.0–2.6），视线 = 小幽灵此刻的位置；`cut: true` 第一帧直接切过去；`main.js` 抽出通用 `applyCineView(dt, view, cam)`，主循环加「幽灵镜头」一支，接管期间不跑 `player.update` 且 `actions.setEnabled(false)`；幽灵收工后回到玩家视角 |
+| ③ | 演示模式镜头晃动太大：只看唱片落在货架上的点，保持跟随，不要上下晃动镜头 | `DEMO.view` 删 `lift` / `minY` / `maxY`，改固定 `camY: 1.6`；`demo.js` 的 `view()` 视线改成**目标槽位点**（不再盯飞行中的唱片），位置仍是槽位正前方 1.5 m（x / z 随目标槽位切换移动）；`main.js` 演示进行中若某一帧没有 `view()`（两张之间 50 ms 空隙）→ 镜头停在原地，不闪回玩家 |
+
+**我定的**：幽灵镜头的锚点用「停靠点」而不是幽灵的瞬时位置（幽灵 lerp 横穿店铺只要约 0.5 s，追它永远落后 3–7 m，实测）；幽灵说明用「切」（不滑）；演示镜头固定高度取玩家站立眼高 1.6 m；幽灵镜头接管期间与演示模式一样冻结玩家移动与作业。
+
+**验证**（内置浏览器实开，`?debug=1`，固定一个 URL；产物 5.55 MB，sha256 `a3eafa21e230e321ac7152d5a89cd3bceeae51ca48de0068ef409a066aaa9665`）
+
+- 逐项数值见 `docs/PRD.md` §16；取证脚本 `tools/verify-v091-a.js`（改名 / 演示镜头 / 幽灵镜头）、`-b.js`（实拍）、`-c.js`（逐帧采样）。
+- 改名：按钮 4 个 `.skill-name` + 暂停面板 4 个 `.skill-title` + `#keysHelp` 全换，整页文本无旧名；4 字在 62 px / 54 px 按钮里 52 px / 48 px 装得下；六档视口 + 触屏三档 `problems: []`。
+- 演示镜头：逐帧 40 样 —— 相机 y 恒 1.6、视线恒为目标槽位点、x/z 跟槽位移动 17–19 m、**0 次闪回玩家**；视线误差稳定 ≤ 1.7°（换张过渡最大 17.6°）；停止后回到玩家位置。
+- 幽灵镜头：切到停靠点后离幽灵 8.4 → 3.7 → 2.2 → 1.77 m 收敛（与目标位姿差 3.8 → 0.09 m）；6 帧在场样本全部在幽灵视角、离玩家最远 16.45 m；期间玩家只动 0.05 m（切镜前一帧），按住 W 也不动；落地 2 张后回到玩家位置。
+- 回归：`verify-v090-a.js` 全过；`verify-v090-d.js` 六档 + 触屏三档 `problems: []`、静止 130 帧像素差 0；控制台 0 条；`check-globals` 退出码 0。
+
+**浏览器实开抓到并修掉的缺陷**
+
+- **演示换张瞬间闪回玩家视角**：`demo.running` 为真但 `demo.view()` 返回 null（两张之间的 50 ms 空隙）时，抽出来的主循环把它落进「回到玩家视角」那一支 → 每张唱片之间相机闪回玩家一帧。修：主循环加一支「演示进行中但没有 view → 镜头停在原地」（与 v0.8.0 的行为一致）。
+- **幽灵镜头追不上幽灵**：初版按「幽灵瞬时位置 + 退 1.5 m」算，实开测到镜头离幽灵一直 3–7 m；改成锚定停靠点 + 视线跟幽灵。
+
 ## v0.9.0 难度选择 + 开场动画（2026-12-30，已发版）
 
 用户 2026-12-29 晚提的两条，全部实现并在内置浏览器实开验收。**2026-12-30 已发版**：tag `v0.9.0`，gitee 私有仓 `git@gitee.com:dongxu_liu/record-store-rescue.git`（分支 `master`），线上 `https://record-store-rescue.space.mcode.cn`（节点 `478909154521259`）已**就地更新**——v0.8.0 的 9 条随本次一起上线（此前未单独发版）。

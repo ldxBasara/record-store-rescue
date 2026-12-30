@@ -1703,3 +1703,179 @@ body.intro #pauseBtnTouch,
 body.intro #toast {
   display: none;
 }
+
+/* ═════════════ v0.9.1 追评：暂停面板 tab 化 / PC 隐藏左侧菜单 / 升级提示更大 ═════════════ */
+/* 暂停面板改成「页头 + tab 条 + 当前 tab 内容 + 继续」单栏；原来宽屏两栏栅格作废 */
+#pausePanel .card {
+  width: min(560px, 100%);
+  display: block;
+}
+#pausePanel .phead {
+  margin-bottom: 6px;
+}
+.ptabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 10px;
+  border-bottom: 3px solid var(--ink);
+}
+.ptabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 7px 6px 6px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fff;
+  border: 2px solid var(--ink);
+  border-bottom: none;
+  border-radius: 10px 10px 0 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ptabs button.on {
+  color: #fff;
+  background: var(--indigo);
+}
+.tab-body {
+  min-height: 196px;
+}
+.tab[hidden] {
+  display: none;
+}
+/* PC：左侧常驻菜单不显示（暂停按钮在右上角 #pauseBtnTouch） */
+body:not(.touch) #hudBtns {
+  display: none;
+}
+/* 升级提示文字放大（18 → 24 px） */
+#levelUp {
+  font-size: 24px;
+  text-shadow: 0 2px 0 rgba(43, 43, 43, 0.95), 0 0 8px rgba(43, 43, 43, 0.9);
+}
+
+/* ═════════════ v0.9.1 追评：通关庆祝与结算（木板） ═════════════ */
+/* 庆祝期间收起 HUD（与开场动画相同的清单），只留结算木板 */
+body.finale #crosshair,
+body.finale #hudBtns,
+body.finale #skills,
+body.finale #hand,
+body.finale #levelBox,
+body.finale #progress,
+body.finale #player,
+body.finale #lockHint,
+body.finale #stick,
+body.finale #crouchBtn,
+body.finale #pauseBtnTouch,
+body.finale #toast {
+  display: none;
+}
+#settlePanel {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  pointer-events: none;
+}
+#settlePanel[hidden] {
+  display: none;
+}
+#settlePanel .board {
+  pointer-events: auto;
+  width: min(500px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 20px 24px 16px;
+  text-align: center;
+  color: #3d2410;
+  border: 4px solid #4a2a12;
+  border-radius: 14px;
+  box-shadow: 0 9px 0 rgba(30, 16, 6, 0.6), inset 0 0 0 2px rgba(255, 228, 180, 0.28);
+  /* 木板：横向木板条（细缝 + 明暗交替），再加两条淡木纹，不要竖线（像格子） */
+  background:
+    linear-gradient(90deg, rgba(255, 228, 176, 0.12) 0 6px, rgba(255, 228, 176, 0) 6px),
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 230, 180, 0.07) 0 40px,
+      rgba(38, 20, 6, 0.36) 40px 42px,
+      rgba(38, 20, 6, 0.06) 42px 84px,
+      rgba(255, 230, 180, 0.05) 84px 126px,
+      rgba(38, 20, 6, 0.36) 126px 128px
+    ),
+    linear-gradient(180deg, #d8a164, #c48a4e 55%, #b77b40);
+}
+#settlePanel .board-kicker {
+  margin: 0 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #6d4422;
+}
+#settlePanel .board-title {
+  margin: 0 0 10px;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #38200d;
+  text-shadow: 0 1px 0 rgba(255, 226, 176, 0.6), 0 -1px 0 rgba(34, 17, 4, 0.55);
+}
+#settlePanel .carve-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+}
+#settlePanel .carve-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 2px 3px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+  border-bottom: 2px dashed rgba(61, 36, 16, 0.32);
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.42s steps(10);
+  text-shadow: 0 1px 0 rgba(255, 226, 176, 0.45), 0 -1px 0 rgba(34, 17, 4, 0.4);
+}
+#settlePanel .carve-list li:last-child {
+  border-bottom: none;
+}
+#settlePanel .carve-list li.on {
+  clip-path: inset(0 0 0 0);
+}
+#settlePanel .carve-list .ck {
+  flex: none;
+  color: #4a2a12;
+}
+#settlePanel .carve-list .cv {
+  min-width: 0;
+  text-align: right;
+  color: #2f1808;
+  overflow-wrap: anywhere;
+}
+#settlePanel .board-foot {
+  margin: 2px 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  color: #6d4422;
+}
+#settlePanel #settleClose {
+  padding: 8px 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--vermilion);
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 0 4px 0 var(--ink);
+  cursor: pointer;
+}
+#settlePanel #settleClose:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--ink);
+}

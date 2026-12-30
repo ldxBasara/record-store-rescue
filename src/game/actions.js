@@ -7,6 +7,8 @@ import { GROUND, IN_HAND } from './state.js';
 import { mulberry32 } from '../util/rng.js';
 
 export function createActions({ camera, layout, physics, hand, state, records, flights, hud, catalog, shelf, aim, ghost, slots }) {
+  // 本局操作计数（v0.9.1 追评：通关结算用）
+  const counts = { pick: 0, place: 0, retrieve: 0, drop: 0 };
   const origin = new THREE.Vector3();
   const dir = new THREE.Vector3();
   const q = new THREE.Quaternion();
@@ -57,6 +59,7 @@ export function createActions({ camera, layout, physics, hand, state, records, f
     state[r] = IN_HAND;
     hand.push(r);
     flights.start(r, from, handAnchor, ACTIONS.pickFly, () => records.hide(r));
+    counts.pick++;
     refreshHud();
     return true;
   }
@@ -74,6 +77,7 @@ export function createActions({ camera, layout, physics, hand, state, records, f
     const pose = layout.slotPoses.subarray(info.slot * 7, info.slot * 7 + 7);
     flights.start(r, pose, handAnchor, ACTIONS.pickFly, () => records.hide(r));
     slots.setSlot(info.slot, 'empty');
+    counts.retrieve++;
     if (info.albumChanged) slots.setDone(info.album, shelf.isDone(info.album));
     refreshHud();
     return true;
@@ -95,6 +99,7 @@ export function createActions({ camera, layout, physics, hand, state, records, f
     const to = layout.slotPoses.subarray(s * 7, s * 7 + 7);
     flights.start(r, start, () => to, ACTIONS.placeFly);
     slots.setSlot(s, res.ok ? 'ok' : 'bad');
+    counts.place++;
     if (res.albumChanged) slots.setDone(res.album, shelf.isDone(res.album));
     refreshHud();
     return true;
@@ -158,12 +163,17 @@ export function createActions({ camera, layout, physics, hand, state, records, f
     const hz = flat > 1e-6 ? dir.z / flat : -Math.cos(camera.rotation.y);
     const ce = Math.cos(elev);
     physics.drop(r, dropPose, hx * ce * speed, Math.sin(elev) * speed + ACTIONS.dropLift, hz * ce * speed);
+    counts.drop++;
     refreshHud();
     return true;
   }
 
   return {
     target: aim.target,
+    counts,
+    resetCounts() {
+      counts.pick = counts.place = counts.retrieve = counts.drop = 0;
+    },
     handAnchor, // 技能（召唤）也要飞到同一个手牌位置
     pickGround,
     retrieve,

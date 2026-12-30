@@ -30,7 +30,7 @@
 <!-- 触屏：左下虚拟摇杆 + 右下下蹲按钮 + 右上角暂停按钮（M7 / v0.8.0，默认隐藏，body.touch 时显示） -->
 <div id="stick" hidden><div id="stickKnob"></div></div>
 <button id="crouchBtn" type="button" hidden>下蹲</button>
-<button id="pauseBtnTouch" type="button" hidden>暂停</button>
+<button id="pauseBtnTouch" type="button">暂停</button>
 
 <!-- 未锁定鼠标时的常驻提示 -->
 <div id="lockHint" hidden></div>
@@ -53,20 +53,20 @@
 </div>
 
 <div id="skills">
-  <button class="skill" id="skillHint1" type="button" title="提示①：透视地上同专辑的唱片">
-    <span class="skill-name">提示①</span>
+  <button class="skill" id="skillHint1" type="button" title="高亮唱片：透视地上同专辑的唱片">
+    <span class="skill-name">高亮唱片</span>
     <span class="skill-sub">同专辑</span>
   </button>
-  <button class="skill" id="skillHint2" type="button" title="提示②：高亮手上最上面那张原本该去的货架位置">
-    <span class="skill-name">提示②</span>
+  <button class="skill" id="skillHint2" type="button" title="高亮货架：高亮手上最上面那张原本该去的货架位置">
+    <span class="skill-name">高亮货架</span>
     <span class="skill-sub">原位</span>
   </button>
-  <button class="skill" id="skillSummon" type="button" title="召唤：把地上同专辑的唱片召到手上">
-    <span class="skill-name">召唤</span>
+  <button class="skill" id="skillSummon" type="button" title="召唤到手：把地上同专辑的唱片召到手上">
+    <span class="skill-name">召唤到手</span>
     <span class="skill-sub">1 张</span>
   </button>
-  <button class="skill" id="skillGhost" type="button" title="幽灵：把手里的和地上的唱片归位到货架">
-    <span class="skill-name">幽灵</span>
+  <button class="skill" id="skillGhost" type="button" title="幽灵打工：把手里的和地上的唱片归位到货架">
+    <span class="skill-name">幽灵打工</span>
     <span class="skill-sub">2 张</span>
   </button>
 </div>
@@ -76,9 +76,10 @@
   <button id="pauseBtn" type="button">暂停 <kbd>Esc</kbd></button>
   <button id="saveBtn" type="button">保存</button>
   <button id="restartBtn" type="button">重开</button>
+  <button id="hudSkillBtn" type="button">技能</button>
 </div>
 
-<!-- 暂停面板：技能升级 + 存档槽位 + 设置（画质 / 演示模式）+ 操作说明 -->
+<!-- 暂停面板（v0.9.1 追评：tab 化）：页头 + 四个 tab（技能 / 存档 / 设置 / 操作说明）+ 底部「继续」 -->
 <div id="pausePanel" class="overlay" hidden>
   <div class="card">
     <div class="phead">
@@ -89,66 +90,76 @@
       <p class="lead small" id="skillPoints">可用技能点 0</p>
     </div>
 
-    <div class="pcol pcol-skills">
-      <h2 class="sec">技能</h2>
-      <div class="skill-row">
-        <div class="skill-info">
-          <div class="skill-title">提示① <span class="lv" id="hint1Lv">Lv 1</span></div>
-          <div class="skill-desc" id="hint1Desc"></div>
+    <div class="ptabs" id="ptabs" role="tablist">
+      <button type="button" role="tab" data-tab="skills" class="on">技能</button>
+      <button type="button" role="tab" data-tab="saves">存档</button>
+      <button type="button" role="tab" data-tab="settings">设置</button>
+      <button type="button" role="tab" data-tab="help">操作说明</button>
+    </div>
+
+    <div class="tab-body" id="tabBody">
+      <div class="tab" data-tab="skills">
+        <div class="skill-row">
+          <div class="skill-info">
+            <div class="skill-title">高亮唱片 <span class="lv" id="hint1Lv">Lv 1</span></div>
+            <div class="skill-desc" id="hint1Desc"></div>
+          </div>
+          <button class="up" id="hint1Up" type="button">升级</button>
         </div>
-        <button class="up" id="hint1Up" type="button">升级</button>
+        <div class="skill-row">
+          <div class="skill-info">
+            <div class="skill-title">高亮货架 <span class="lv" id="hint2Lv">Lv 1</span></div>
+            <div class="skill-desc" id="hint2Desc"></div>
+          </div>
+          <button class="up" id="hint2Up" type="button">升级</button>
+        </div>
+        <div class="skill-row">
+          <div class="skill-info">
+            <div class="skill-title">召唤到手 <span class="lv" id="summonLv">Lv 1</span></div>
+            <div class="skill-desc" id="summonDesc"></div>
+          </div>
+          <button class="up" id="summonUp" type="button">升级</button>
+        </div>
+        <div class="skill-row">
+          <div class="skill-info">
+            <div class="skill-title">幽灵打工 <span class="lv" id="ghostLv">Lv 1</span></div>
+            <div class="skill-desc" id="ghostDesc"></div>
+          </div>
+          <button class="up" id="ghostUp" type="button">升级</button>
+        </div>
       </div>
-      <div class="skill-row">
-        <div class="skill-info">
-          <div class="skill-title">提示② <span class="lv" id="hint2Lv">Lv 1</span></div>
-          <div class="skill-desc" id="hint2Desc"></div>
+
+      <div class="tab" data-tab="saves" hidden>
+        <div id="slotList"></div>
+        <p class="save-status" id="saveStatus"></p>
+        <div class="save-row">
+          <button id="pRestart" type="button">重新开始</button>
+          <button id="pSwap" type="button">换一批</button>
         </div>
-        <button class="up" id="hint2Up" type="button">升级</button>
       </div>
-      <div class="skill-row">
-        <div class="skill-info">
-          <div class="skill-title">召唤 <span class="lv" id="summonLv">Lv 1</span></div>
-          <div class="skill-desc" id="summonDesc"></div>
+
+      <div class="tab" data-tab="settings" hidden>
+        <div class="quality-row" id="qualityRow">
+          <span class="quality-label">画质</span>
+          <button type="button" data-q="high">高</button>
+          <button type="button" data-q="mid">中</button>
+          <button type="button" data-q="low">低</button>
         </div>
-        <button class="up" id="summonUp" type="button">升级</button>
+        <div class="demo-row">
+          <button id="demoEntryBtn" type="button">演示模式</button>
+          <button id="demoSpeedBtn" type="button"><span id="demoSpeedLabel">速度 1×</span></button>
+          <span id="demoInfo" hidden></span>
+        </div>
       </div>
-      <div class="skill-row">
-        <div class="skill-info">
-          <div class="skill-title">幽灵 <span class="lv" id="ghostLv">Lv 1</span></div>
-          <div class="skill-desc" id="ghostDesc"></div>
-        </div>
-        <button class="up" id="ghostUp" type="button">升级</button>
+
+      <div class="tab" data-tab="help" hidden>
+        <p class="keys keys-desktop" id="keysHelp">WASD 移动 · Shift 加速 · 左 Ctrl（或 C）按住下蹲 · 鼠标转视角<br>左键按住：连续捡 / 连续摆 · G 丢弃 · 滚轮 / Q E 轮换手牌<br>1 2 3 4 技能（1 高亮唱片 2 高亮货架 3 召唤到手 4 幽灵打工）· 唱片机 F 放入 / P 播放 / Z X 换曲<br>Tab / Esc 暂停</p>
+        <p class="keys keys-touch" id="keysHelpTouch">左下摇杆移动（推到外圈加速）· 拖动转视角<br>轻点拾取 / 摆放 · 按住连续作业 · 「丢弃」按住连丢<br>右侧四个技能按钮 · 右下「下蹲」按住 · 右上角暂停</p>
       </div>
     </div>
 
-    <div class="pcol pcol-side">
-      <h2 class="sec">存档</h2>
-      <div id="slotList"></div>
-      <p class="save-status" id="saveStatus"></p>
-      <div class="save-row">
-        <button id="pRestart" type="button">重新开始</button>
-        <button id="pSwap" type="button">换一批</button>
-      </div>
-
-      <h2 class="sec">设置</h2>
-      <div class="quality-row" id="qualityRow">
-        <span class="quality-label">画质</span>
-        <button type="button" data-q="high">高</button>
-        <button type="button" data-q="mid">中</button>
-        <button type="button" data-q="low">低</button>
-      </div>
-      <div class="demo-row">
-        <button id="demoEntryBtn" type="button">演示模式</button>
-        <button id="demoSpeedBtn" type="button"><span id="demoSpeedLabel">速度 1×</span></button>
-        <span id="demoInfo" hidden></span>
-      </div>
-
-      <h2 class="sec">操作说明</h2>
-      <p class="keys keys-desktop" id="keysHelp">WASD 移动 · Shift 加速 · 左 Ctrl（或 C）按住下蹲 · 鼠标转视角<br>左键按住：连续捡 / 连续摆 · G 丢弃 · 滚轮 / Q E 轮换手牌<br>1 2 3 4 技能（1 提示① 2 提示② 3 召唤 4 幽灵）· 唱片机 F 放入 / P 播放 / Z X 换曲<br>Tab / Esc 暂停</p>
-      <p class="keys keys-touch" id="keysHelpTouch">左下摇杆移动（推到外圈加速）· 拖动转视角<br>轻点拾取 / 摆放 · 按住连续作业 · 「丢弃」按住连丢<br>右侧四个技能按钮 · 右下「下蹲」按住 · 右上角暂停</p>
-      <div class="resume-bar">
-        <button id="resumeBtn" type="button">继续</button>
-      </div>
+    <div class="resume-bar">
+      <button id="resumeBtn" type="button">继续</button>
     </div>
   </div>
 </div>
@@ -209,6 +220,17 @@
     <button id="startRestart" class="ghost" type="button" hidden>重新开始</button>
     <p class="keys keys-desktop" id="startHint">WASD 移动 · 鼠标转视角 · Shift 加速 · 左 Ctrl 按住下蹲 · Tab / Esc 暂停</p>
     <p class="keys keys-touch" id="startHintTouch">左下摇杆移动 · 拖动转视角 · 轻点拾取 / 摆放 · 右上角暂停</p>
+  </div>
+</div>
+
+<!-- 通关结算（v0.9.1 追评）：木板背景，数据一条条刻出来；背后的礼花一直在放 -->
+<div id="settlePanel" hidden>
+  <div class="board" role="dialog" aria-label="结算">
+    <p class="board-kicker">3200 / 3200 · ALL DONE</p>
+    <h1 class="board-title">整理完成！</h1>
+    <ul class="carve-list" id="carveList"></ul>
+    <p class="board-foot">震后唱片店 · 结算</p>
+    <button id="settleClose" type="button">收起木板，继续逛店</button>
   </div>
 </div>
 

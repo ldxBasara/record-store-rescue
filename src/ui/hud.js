@@ -38,6 +38,8 @@ export function createHud({
   onLoadSlot,
   onDeleteSlot,
   onRestart,
+  onSkills,
+  onSettleClose,
   onSwap,
   onSkillUpgrade,
   onQuality,
@@ -47,6 +49,9 @@ export function createHud({
 }) {
   const $ = (id) => document.getElementById(id);
   const start = $('start');
+  const settlePanel = $('settlePanel');
+  const carveList = $('carveList');
+  const settleClose = $('settleClose');
   const startBtn = $('startBtn');
   const startTitle = $('startTitle');
   const startLead = $('startLead');
@@ -184,6 +189,25 @@ export function createHud({
     for (const k of SKILL_KEYS) $(`${k}Up`).addEventListener('click', () => onSkillUpgrade(k));
   }
 
+  // ── 暂停面板的 tab（v0.9.1 追评：技能 / 存档 / 设置 / 操作说明）──
+  const ptabs = $('ptabs');
+  const tabBtns = ptabs ? [...ptabs.querySelectorAll('button[data-tab]')] : [];
+  const tabEls = [...document.querySelectorAll('#tabBody .tab')];
+  let pauseTab = 'skills';
+  let settleRows = [];
+  const settleTimers = [];
+  function applyTab() {
+    for (const b of tabBtns) b.classList.toggle('on', b.dataset.tab === pauseTab);
+    for (const el of tabEls) el.hidden = el.dataset.tab !== pauseTab;
+  }
+  for (const b of tabBtns) {
+    b.addEventListener('click', () => {
+      pauseTab = b.dataset.tab;
+      applyTab();
+    });
+  }
+  applyTab();
+
   // 破坏性操作（重新开始 / 换一批 / 删除存档）：第一次点只是「上膛」，3 秒内再点一次才执行
   const disarms = [];
   function armConfirm(btn, label, armedLabel, cb) {
@@ -211,13 +235,16 @@ export function createHud({
     armConfirm($('restartBtn'), '重开', '再点一次确认', () => onRestart());
     armConfirm($('pRestart'), '重新开始', '再点一次确认', () => onRestart());
   }
+  if (onSkills) $('hudSkillBtn').addEventListener('click', () => onSkills());
+  if (onSettleClose) settleClose.addEventListener('click', () => onSettleClose());
   if (onSwap) armConfirm($('pSwap'), '换一批', '再点一次确认', () => onSwap());
 
-  // ── 开始面板的难度选择（v0.9.0）──
+  // ── 开始面板的难度选择（v0.9.0；v0.9.1 起允许「没选难度」）──
   // 两个按钮的语义跟着「选中的难度」和「存档的难度」走：
-  //   没存档                    → 主按钮「进入店铺」= 用所选难度开新局
+  //   没存档                    → 主按钮「进入店铺」= 用所选难度开新局（没选难度时点了只提示先选）
   //   有存档且选中的就是存档难度 → 主按钮「继续」+ 次按钮「重新开始」
   //   有存档但选了别的难度      → 主按钮「按「X」开新局」+ 次按钮「继续存档（Y）」
+  //   有存档、没选难度（v0.9.1） → 主按钮「继续」+ 次按钮「重新开始」（选难度同理）
   const startState = { loaded: false, elapsedMs: 0, ok: 0, total: 0, note: '', saveDifficulty: null };
   let diffLevels = [];
   let pickedId = null;
@@ -226,7 +253,8 @@ export function createHud({
   const diffBtn = {};
   const levelOf = (id) => diffLevels.find((l) => l.id === id) || null;
   const labelOf = (id) => (levelOf(id) ? levelOf(id).label : id || '—');
-  const primaryMode = () => (startState.loaded && pickedId === startState.saveDifficulty ? 'continue' : 'new');
+  const primaryMode = () =>
+    startState.loaded && (pickedId === null || pickedId === startState.saveDifficulty) ? 'continue' : 'new';
   const secondaryMode = () => (primaryMode() === 'continue' ? 'new' : 'continue');
   function buildDiffButtons() {
     startDiffRow.textContent = '';
@@ -245,7 +273,7 @@ export function createHud({
     const s = startState;
     for (const k of Object.keys(diffBtn)) diffBtn[k].classList.toggle('on', k === pickedId);
     const lv = levelOf(pickedId);
-    startDiffBlurb.textContent = lv ? `${lv.label}：${lv.blurb}` : '';
+    startDiffBlurb.textContent = lv ? `${lv.label}：${lv.blurb}` : '先选一个难度（选好后再点下面的按钮开新局）';
     if (s.loaded) {
       startTitle.textContent = '继续整理';
       startLead.textContent =
@@ -449,6 +477,10 @@ export function createHud({
     hideStart() {
       start.hidden = true;
     },
+    /** 重新显示开始面板（v0.9.1：重新开始 → 回到主菜单） */
+    showStart() {
+      start.hidden = false;
+    },
     /** 密码门是不是开着（开着时主循环不要响应暂停键） */
     isGateOpen: () => !gate.hidden,
     openGate,
@@ -545,9 +577,54 @@ export function createHud({
         }
       }
     },
+    /**
+     * 通关结算（v0.9.1 追评）：先备好数据行（[{k, v}]），showSettle 时一行行「刻」出来。
+     * 木板是纯 DOM，3D 里的礼花照常在后面放。
+     */
+    setSettleRows(rows) {
+      settleRows = rows || [];
+    },
+    showSettle() {
+      for (const t of settleTimers) clearTimeout(t);
+      settleTimers.length = 0;
+      carveList.textContent = '';
+      settleRows.forEach((row, i) => {
+        const li = document.createElement('li');
+        const k = document.createElement('span');
+        k.className = 'ck';
+        k.textContent = row.k;
+        const v = document.createElement('span');
+        v.className = 'cv';
+        v.textContent = row.v;
+        li.append(k, v);
+        carveList.appendChild(li);
+        settleTimers.push(setTimeout(() => li.classList.add('on'), 120 + i * 200));
+      });
+      settlePanel.hidden = false;
+    },
+    hideSettle() {
+      for (const t of settleTimers) clearTimeout(t);
+      settleTimers.length = 0;
+      settlePanel.hidden = true;
+      carveList.textContent = '';
+    },
+    /** 结算木板是否显示着 */
+    get settleShown() {
+      return !settlePanel.hidden;
+    },
+    /** 暂停面板切到某个 tab：'skills' | 'saves' | 'settings' | 'help'（v0.9.1 追评） */
+    setPauseTab(name) {
+      if (tabBtns.some((b) => b.dataset.tab === name)) pauseTab = name;
+      applyTab();
+    },
+    /** 暂停面板当前 tab */
+    get pauseTab() {
+      return pauseTab;
+    },
     /** 暂停面板：打开时顺便渲染技能、等级、存档槽位与演示状态；关闭时把「上膛」的按钮复位 */
     setPausePanel(open, info) {
       panel.hidden = !open;
+      if (open) applyTab();
       if (!open) {
         for (const d of disarms) d();
         closeGate();
@@ -603,9 +680,8 @@ export function createHud({
     /** 第一次触屏时调用：显示虚拟摇杆、右上角暂停按钮与右下下蹲按钮，并给 body 加 touch 类（M7 / v0.8.0） */
     setTouch(on) {
       $('stick').hidden = !on;
-      $('pauseBtnTouch').hidden = !on;
       $('crouchBtn').hidden = !on;
-      document.body.classList.toggle('touch', on);
+      document.body.classList.toggle('touch', on); // 右上角暂停按钮（#pauseBtnTouch）PC 与触屏都常显（v0.9.1 追评）
     },
     /** 屏幕中下方的短提示（同一时刻只显示一条；暂停面板开着时不弹，免得被遮罩盖住） */
     toast(text) {

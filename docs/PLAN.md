@@ -80,7 +80,7 @@ record-store-rescue/
 │   ├── gfx/records.js          唱片 InstancedMesh（盒体 + 封面）与矩阵同步
 │   ├── gfx/slots.js            槽位盒实例（3200）+ 状态着色（空 / 正确 / 错误）
 │   ├── gfx/ghost.js            准星所指槽位的半透明唱片影子（绿 / 红）
-│   ├── gfx/spirit.js           幽灵技能的蓝色小幽灵（v0.8.0）
+│   ├── gfx/spirit.js           幽灵技能的蓝色小幽灵（v0.8.0；v0.9.1 暴露 `position` 给幽灵打工镜头）
 │   ├── gfx/highlight.js        透视高亮 / 槽位高亮 / 技能光效
 │   ├── game/player.js          第一人称行走、视角、房间碰撞（幽灵：只碰静态体）、下蹲眼高插值（v0.8.0）
 │   ├── game/hand.js            手牌栈（最多 10 张，栈顶为当前；丢弃从栈顶往下）
@@ -88,8 +88,8 @@ record-store-rescue/
 │   ├── game/state.js           唱片状态机（地面 / 手牌 / 飞行 / 槽位正确 / 槽位错误）
 │   ├── game/rules.js           归位判定、专辑完成、技能点
 │   ├── game/level.js           玩家等级曲线（v0.8.0，纯函数）
-│   ├── game/skills.js          提示①②、召唤（只召地上、受手牌上限）、幽灵（v0.8.0）；四个技能各自升级
-│   ├── game/demo.js            演示模式（含错放占位的弹开、镜头跟随目标）
+│   ├── game/skills.js          高亮唱片 / 高亮货架 / 召唤到手 / 幽灵打工（v0.9.1 改名）；四个技能各自升级；v0.9.1 加 `ghostView()` 给幽灵打工镜头
+│   ├── game/demo.js            演示模式（含错放占位的弹开、镜头跟随目标槽位落点；v0.9.1 镜头高度固定、不再盯飞行中的唱片）
 │   ├── game/save.js            存档 / 读档 / 重开（三槽位 + 旧档迁移，v0.8.0；v0.9.0 记难度）
 │   ├── game/intro.js           开场动画：槽位位姿 → 布局位姿的解析路径插值 + 门角 + 镜头抖动（v0.9.0）
 │   ├── physics/world.js        Rapier 初始化、冻结与局部解冻、步进
@@ -196,6 +196,28 @@ record-store-rescue/
 - **开场动画**（`src/game/intro.js`）：`begin(kindId, poses, hint)` 把 3200 张唱片摆回槽位，按难度算每张的起飞时刻（地震从震中向外扩散、风灾从门口往里、龙卷风随机）、飞行时长（`clamp(flyMin + 距离 × flyPerMeter, flyMin, flyMax)`）、路径控制点与翻滚轴（整数圈，落点朝向才严丝合缝）；`update(dt)` 逐帧插值——`drop` 二次贝塞尔（先朝货架外鼓出再下落，越掉越快）、`blow` 二次贝塞尔（朝货架外推出并抬高，越远抬得越高好越过中岛，先快后慢）、`swirl` 绕店中心极坐标（统一朝一个方向卷 1.25 圈，两头慢）。门角 `doorAt(t)`（地震只是被震得晃几下；风灾是「撞开 → 抖 → 关上」），镜头抖动 `shake()`（`main.js` 每帧先 `player.apply()` 复位相机）。`skip()` 把所有唱片直接摆到布局位姿，`cancel()` 中途放弃（读档 / 开演示），播完或跳过都触发一次 `onDone`（`physics.reset(poses, state)` + `records.flush()`）。
 - **门扇开合**（`src/gfx/door-swing.js`）：不拆网格——给合并网格里的门顶点打 `aLeaf` 标记（−1 = 靠小 x 那扇、+1 = 靠大 x 那扇、0 = 不动），`patchDoorSwing(material)` 往顶点着色器里插一段「绕各自门轴转」（`uDoorAngle` 为正 = 朝店里开），共享 uniform `doorSwing.angle` 让门扇、描边（`outlineGeometry(geometry, thickness, ['aLeaf'])` 把标记带到描边几何）与「营业中」挂牌一起转；draw call 不变。合并前用 `ensureLeaf(list)` 给缺标记的几何补 0，否则 `mergeGeometries` 会因属性不一致失败。
 - **跳过那一下不算作业**（`src/input/pointer.js` 的 `swallowNextPress()` + `intro` 的 `onSkipPress`）：`pointerdown` 早于 `mousedown` / `touchstart`，所以点画面跳过时先在输入层「立牌」，紧跟的那一下按下直接 return（鼠标不置 `primary`、触屏不进入长按 / 轻点判定），松手（`mouseup` / `touchend`）或 700 ms 后恢复。空格 / 回车跳过走键盘路径，本来就不产生作业边沿。
+
+### 5.9 v0.9.1 的三处小改（技能改名、幽灵打工镜头、演示镜头收敛）
+
+- **技能改名**：只改界面文案与提示文案，不动键位 / 逻辑 / `key`。`src/index.html`（`.skill-name` × 4、`title`、暂停面板 `.skill-title` × 4、`#keysHelp`）、`src/game/skills.js`（`高亮唱片：` / `高亮货架：` / `幽灵打工还在忙` / `幽灵打工：…`）、`src/main.js`（调试行、面板提示）。4 个字在 62 px（窄屏 54 px）按钮里 52 px / 48 px，装得下。
+- **镜头接管抽成通用函数**（`src/main.js` 的 `applyCineView(dt, view, cam)`）：`view()` 返回 `{ px, py, pz, lx, ly, lz, posRate, lookRate, cut? }`；`cut` 为真时第一帧直接切过去，否则从当前镜头起步平滑过去。演示用 `demoCam`、幽灵用 `ghostCam`，两套状态各自独立；没有 view 时复位。主循环优先级：演示 > 幽灵 > 玩家；演示进行中但没有正在处理的那张（两张唱片之间的 50 ms 空隙）→ **镜头停在原地**（不能落进玩家视角那一支，否则每张唱片之间闪回玩家画面一帧）。
+- **演示镜头**（`src/game/demo.js` 的 `view()` + `DEMO.view`）：位置仍是目标槽位正前方 `dist` 1.5 m，**高度固定 `camY = 1.6`**（删掉 `lift` / `minY` / `maxY`）；**视线 = 目标槽位点**（`slotPoses[s]` 的位置），不再读飞行中的唱片位姿；平滑系数不变（3.5 / 8）。
+- **幽灵打工镜头**（`src/game/skills.js` 的 `ghostView()` + `SPIRIT.view`）：小幽灵在场（`spirit.holding`）时返回位姿——位置 = 小幽灵的**停靠点**（`launchGhost` 里设置的 `ghostAnchor`，槽位正前方 0.57 m）沿目标槽位面法线再往店里退 `back` 1.5 m、高度 `anchor.y + up` 0.45（夹 `minY` / `maxY`）；视线 = 小幽灵此刻的实际位置（`spirit.position`）。**为什么不跟幽灵瞬时位置**：小幽灵用 `moveRate 3.2` 的 lerp，从手牌位置横穿店铺只要约 0.5 s，镜头追它永远落后 3–7 m（实测）；站在它要落脚的槽位前才叫「在幽灵附近」。`cut: true` → 放技能那一帧直接切过去。接管期间主循环不跑 `player.update`、`actions.setEnabled(false)`（同演示模式）；幽灵收工后镜头回到玩家视角。
+
+### 5.10 v0.9.1 追加（2026-12-30 晚）：高亮光柱、高亮边框、重新开始回主菜单
+
+- **高亮唱片的光柱**（`src/gfx/highlight.js` + `HIGHLIGHT.beam*`）：`beams` InstancedMesh（最多 10，与 `boxes` 同批在 `setRecords` 里刷）：开口圆台（底半径 0.055 → 顶 0.115，高 1.9 m，底在原点向上长）+ 1×64 的 canvas 渐变贴图（底部 alpha `beamOpacity` 0.42 → 顶部 0，颜色 `0xffe680`）；材质 `MeshBasicMaterial`（map、transparent、depthTest false、depthWrite false、DoubleSide）、`renderOrder 19`；实例矩阵只有平移（竖直向上，不随唱片朝向）。
+- **高亮货架的边框**（`src/gfx/highlight.js` 的 `plane` + `HIGHLIGHT.frame*`）：把原来的 `PlaneGeometry(1,1)` + `scale` 改成**一块 5 个四边形的几何**（1 块填充 + 4 条边框，30 个顶点，尺寸直接写米）；顶点色带 alpha（填充 `color` / `rowOpacity` 等，边框 `frameColor 0xffdb4d` / `frameOpacity 0.95`），材质 `vertexColors: true` + `transparent`，`renderOrder 22`。边框与填充**同一块几何 = 只多 0 次 draw call**（原本单加一个 frame mesh 让最坏场景到 31，合并后回到 ≤ 30）。线宽 = 区域短边 × 0.09，夹在 0.012–0.03 m。
+- **重新开始 → 没选难度的主菜单**（`src/main.js` 的 `restart()` + `src/ui/hud.js`）：`restart()` 不再原地 `resetWorld()` + 播开场；改为「取消开场 / 演示 → 关暂停面板（不请求锁定）→ `resetWorld()` → `started=false` → `input.exitLock()` → 音乐暂停 → 收起作业 / 影子 / 高亮 → `pickedId=null` → `hud.setStartMode({loaded:false})` + `showStart()` + `hud.showStart()`」。主菜单支持 `picked=null`：四个难度按钮都不高亮，说明行「先选一个难度（选好后再点下面的按钮开新局）」，没选难度时点主按钮给提示「先选一个难度」；有存档时的主按钮逻辑把 `null` 当作「继续」（`primaryMode`）。`hud` 新增 `showStart()`。
+
+### 5.11 v0.9.1 追评（2026-12-30 下午）：幽灵打工、幽灵重塑、暂停面板 tab 化、通关庆祝与结算
+
+- **幽灵打工**（`src/game/skills.js` + `src/gfx/highlight.js`）：`ghostFlySec` 1.1→1.35、`ghostGapSec` 0.07→0.28、串行（一张落地才起下一张）；`castGhost` 挑片优先级 = 手牌 → 补齐「0 < 已正确归位 < 专辑张数」的专辑（按专辑序）→ 余下随机；每帧 `records.poseOf(ghostCur)` → `spirit.snapTo(唱片 + 0.28 m)` + `highlight.setGhostTarget(pose)`（蓝框 `ghostRec`，`#4da3ff`，`renderOrder 23`）。
+- **幽灵重塑**（`src/gfx/spirit.js`）：`LatheGeometry` 圆头布裙（下摆 sin 波浪 + 白→浅灰蓝顶点色）+ 两只小球手 + 顶点色图形脸（idle / happy / wow / wink，`setFace` 重建几何）+ 礼花筒 `popper`（通关用）；脸与身体同一块网格 = 1 次 draw call，最坏回到 30。
+- **高亮唱片边框 + 升级光环**：`boxes` 几何 = 盒体 + 4 条边框（顶点色 RGBA）；`src/gfx/levelfx.js` 的金色 `Torus` 光环 1.05 s 上升扩散，`#levelUp` 字号 24 px。
+- **暂停面板 tab 化 + PC 布局**（`src/index.html` / `src/ui/hud.js` / `style.css`）：`#pausePanel` 四 tab（技能 / 存档 / 设置 / 操作说明）+ `pauseTab / setPauseTab`；触屏顶部菜单加「技能」按钮直达技能 tab；PC 隐藏 `#hudBtns`，右上角暂停按钮常显。
+- **通关庆祝与结算**（`src/game/finale.js` + `src/ui/hud.js` 的 `#settlePanel`）：完成检测 → `finale.start(settleRows())`：绕店 6.5 s → 舞台机位 + 小幽灵礼花筒（每 0.72 s 喷 26–33 片、表情轮换）→ 1.4 s 后木板结算（12 行逐行刻字，礼花不停）→「收起木板」离场；`settleRows()` 12 行（用时 / 难度 / 完成 / 等级 / 技能使用 + 四项分列 / 一次摆对 / 摆错过 / 拾取·丢弃），数据来自 `skills.uses`、`actions.counts`、`shelf.stats.wrongRecords / badPlaces`。技能使用次数与错放计数不存档。
+- **验证**：`tools/verify-v092-a/b/c.js`、`check-calls-v092.js`、`shot-v092-ghost/stage.js`；监工审核 8.0/10 通过；逐项见 `docs/PRD.md` §18。
 
 ## 6. 里程碑与工期
 
@@ -310,6 +332,10 @@ record-store-rescue/
 **v0.8.0 已验（2026-12-29）**：九条需求逐条在内置浏览器实开（`?debug=1&auto=1`，固定一个 URL），逐项数值见 `docs/PRD.md` §12.3；脚本 `tools/verify-v080-a.js`（等级 / 提示双技能 / 总进度 / 去招牌）、`-b.js`（下蹲 / 幽灵 / 试听台实拍）、`-c.js`（暂停面板 / 三槽存档 / 密码门 / 演示镜头）、`verify-v080-viewports.js`（六档视口 + 触屏三档）、`-e.js`（下蹲距离 / 升级 / 旧档兼容 / 幽灵不弹飞）、`-f.js` / `-g.js`（幽灵实拍与屏幕尺寸 / 颜色）。布局回归六档（1920×1080 / 1164×655 / 1024×768 / 860×640 / 393×852 / 360×640）HUD、暂停面板、密码门全部 `problems: []`，触屏三档同样 `problems: []`。硬线回归未受影响：`verify-static.js` 空手 120 帧 / 提示高亮 60 帧像素差 0；`verify-m9-perf.js` `problems: []`（六阶段 60 fps、draw call 21–25、三角形 15.5 万、物理步 ≤ 3.5 ms）；`verify-m9-penetration.js` + `check-poses --strict` 四份导出退出码全 0（> 5 mm 0.19% / 0.00%）；`check-globals` / `check-decor --strict` 退出码 0；控制台 0 条 warning / error。**没重跑的**：`tools/` 下 11 份 M5 / M6 / M7 / M9 老脚本断言的是 v0.8.0 之前的决定（单键存档、`hintUp` 等旧 id、V / B 演示键、演示期间画面静止），已逐个加「已过期」横幅；能机械替换的已改（`已归位` → `总进度`、`toggleDemo` → `startDemo` / `stopDemo`、`demoBtn` → `demoEntryBtn`、`save.read()` 补槽位号、重新开始不再清存档）。`verify-m6-static.js` 实跑超时（演示期间镜头现在会动，「静止」断言不再成立）。**环境限制**：内置浏览器里 `page.keyboard.down('ControlLeft' / 'ControlRight')` 的 keydown 进不了页面（捕获监听一条都没收到），`Control` 能进但会重复发两次——左 Ctrl 下蹲在真实浏览器里**未实机验证**，只验证了 C 键与合成 `KeyboardEvent`；`beforeunload` 离开确认、真机触屏、`file://` 离线也都没重验。
 
 **v0.9.0 已验（2026-12-30）**：难度选择与开场动画逐项在内置浏览器实开（固定一个 URL，改代码只 reload），数值见 `docs/PRD.md` §15；脚本 `tools/verify-v090-a.js`（难度三态 / 开场播放 / 守卫 / 跳过 / 门 / 播完逐位对齐 / 五套布局散落范围）、`-b.js`（地震镜头抖动 / 狂风门 / 存档记难度 / 老档兼容 / 换一批 / 面板两次点击 / 读档不播 / 性能）、`-c.js`（面板按钮两次点击的落点诊断）、`-d.js`（静止像素差 + 六档视口 + 触屏三档 + 开场提示不压任何元素）、`-e.js`（触屏开场）、`-f.js`（未锁定 / 锁定点画面跳过 + 开场中 Esc → 继续接着播）、`-g.js`（跳过那一下会不会算作业）、`-h.js` / `-h2.js`（给自动化入口准备无存档起点）。离线三套布局 `tools/wind-sim.mjs` 生成后 `tools/check-poses.mjs <bin> --strict` 与 `tools/check-decor.mjs --strict` 全过（唱片之间 > 5 mm 0 张、与静态 > 5 mm 0 张、越界 0、落进货架 0；装饰最小净空 33.1 / 35.4 / 31.9 mm）。六档视口 + 触屏三档 `problems: []`；静止 131 帧像素差 0；draw call 23–25、三角形 155,344–155,716、60 fps；控制台 0 条、网络只有文档本身；`file://` 直接打开可玩（真实点击选难度 → 开新局 → 开场 → 进行中）。**环境限制**：内置浏览器里指针锁定状态下的合成点击会先丢锁再派发事件（真实浏览器不会），这条路径会顺带弹暂停面板；`run_script` 在 `file://` 不可用。
+
+**v0.9.1 已验（2026-12-30）**：三条改动在内置浏览器实开，逐项数值见 `docs/PRD.md` §16；脚本 `tools/verify-v091-a.js`（改名 + 演示镜头 + 幽灵镜头）、`-b.js`（实拍）、`-c.js`（逐帧采样：演示 40 帧 y 恒 1.6、0 次闪回、视线误差稳定 ≤ 1.7°；幽灵 6 帧全在幽灵视角、离玩家最远 16.45 m、结束后回玩家）。回归：`tools/verify-v090-a.js`（难度 / 开场 / 跳过 / 播完对齐）全过，`tools/verify-v090-d.js` 六档视口 + 触屏三档 `problems: []`（4 字技能名不截断）、静止 130 帧像素差 0，控制台 0 条。
+
+**v0.9.1 追加已验（2026-12-30 晚）**：光柱 / 边框 / 重新开始回主菜单三条在内置浏览器实开，数值见 `docs/PRD.md` §17；脚本 `tools/verify-v091-d.js`（几何与材质断言 + 像素探针：光柱 (233,194,103) vs 关掉 (210.6,186.3,157.3)；边框 (187.9,152.2,72.3) vs 关掉 (141.8,104.6,69.1)；重新开始真实点两次 → 主菜单 `on: []`、`picked=null`、标题「震后唱片店」、`started=false`、无锁定；没选难度点主按钮只提示；选大风 → 进入店铺 → 开场 5.1 s；HUD 重开同样回主菜单；主菜单按住 W 不走、elapsedMs 0）。最坏 draw call：高亮① + 高亮②（槽位粒度含编号）+ 影子 29；另一种视角下 30（≤ 30 线内）。回归：`verify-v090-a.js`、`verify-v090-d.js`（六档视口 + 触屏三档 `problems: []`、静止 130 帧像素差 0）、`verify-v091-a.js` 全过，控制台 0 条。
 
 ## 9. three.js 常见坑的对策（用户点名要求）
 

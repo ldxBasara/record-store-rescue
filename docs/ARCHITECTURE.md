@@ -1,6 +1,6 @@
 # 震后唱片店 Record Rescue · 架构（按实现回写）
 
-> 状态：M1、M2、M3、M4、M5 落地（2026-12-28），v0.3.0 新增需求批次落地（2026-12-28，见 §11），M6 演示模式落地（2026-12-28，见 §12），M7 触屏与画质档落地（2026-12-28，见 §13），M8 装饰与观感落地（2026-12-28，见 §14），触屏「按下不作业」修复落地（2026-12-29，见 §16），v0.8.0 新增需求批次落地（2026-12-29，见 §17），**v0.9.0 难度与开场动画落地（2026-12-30，见 §18）**。规划见 `docs/PLAN.md`，本文只记「实际怎么做的」和「与规划的偏离」。
+> 状态：M1、M2、M3、M4、M5 落地（2026-12-28），v0.3.0 新增需求批次落地（2026-12-28，见 §11），M6 演示模式落地（2026-12-28，见 §12），M7 触屏与画质档落地（2026-12-28，见 §13），M8 装饰与观感落地（2026-12-28，见 §14），触屏「按下不作业」修复落地（2026-12-29，见 §16），v0.8.0 新增需求批次落地（2026-12-29，见 §17），v0.9.0 难度与开场动画落地（2026-12-30，见 §18），v0.9.1 技能改名 / 幽灵打工镜头 / 演示镜头收敛（2026-12-30，见 §19），**v0.9.1 追加：光柱 / 边框 / 重新开始回主菜单（2026-12-30 晚，见 §20）**。规划见 `docs/PLAN.md`，本文只记「实际怎么做的」和「与规划的偏离」。
 > 后续里程碑新增模块时在本文追加对应小节，不整篇重写。
 
 ## 1. 模块地图
@@ -31,7 +31,7 @@
 | `src/game/turntable.js` | 唱片机玩法（v0.3.0） | `insert` / `eject` / `toggle` / `step`、邻近判定（≤ 2.4 m）、`hudInfo`、`serialize` / `restore` / `reset`；上一曲 / 下一曲只在同专辑的曲目里循环 |
 | `src/gfx/slots.js` | 槽位框（实例色 = 空 / 正确 / 错误）、槽位编号小面片、「已整理」标记 | 三个 InstancedMesh；`setSlot(s, kind)` / `setDone(cell, done)` |
 | `src/gfx/ghost.js` | 准星所指空槽位的半透明唱片影子 | 场景里 6 个半透明材质之一（另 5 个：玻璃门、提示①高亮盒、提示②原位面片、提示②编号面片、v0.8.0 的小幽灵）；绿 `4f9d4a` / 红 `d9534a` |
-| `src/gfx/spirit.js` | 幽灵技能的蓝色小幽灵（v0.8.0） | 1 次 draw call 的程序化网格（球身 + 开口向下的圆台裙摆 + 6 片小尾巴 + 浅色肚皮 + 两只眼睛）；`appear` / `setTarget` / `release` / `hide` / `update`；只跟镜头的水平朝向（眼睛那面永远对着玩家）、不投影不描边、`renderOrder 12`；`transparent` + `opacity 0.88 × alpha`，但 `depthWrite: true`；平时 `visible = false` |
+| `src/gfx/spirit.js` | 幽灵技能的白色小幽灵（v0.8.0；v0.9.1 追评重塑：白布圆头 + 波浪下摆 + 两只小手 + 顶点色表情 + 礼花筒） | 1 次 draw call 的程序化网格（`LatheGeometry` 圆头布裙 + 两只球手 + 全部顶点色的脸；`setFace` 换表情时整块重建）；`appear` / `setTarget` / `release` / `hide` / `update`；只跟镜头的水平朝向（眼睛那面永远对着玩家）、不投影不描边、`renderOrder 12`；`transparent` + `opacity 0.88 × alpha`，但 `depthWrite: true`；平时 `visible = false` |
 | `src/gfx/highlight.js` | 技能高亮：提示① 的金色透视盒、提示② 的高亮面片 + 槽位编号面片 | 都关 `depthTest`（穿透遮挡）；`targetGranularity(level)`；编号面片复用 `slots.js` 的 `numTex`，UV 以原始值为基准 |
 | `src/game/skills.js` | 等级 / 技能点 / 四个冷却 / 提示①② / 召唤 / 幽灵 / 加点（v0.8.0 重写） | 四个技能各 1 级起步、各有等级上限（提示① ② 各 10、召唤 9、幽灵 10），提示的显示时长 / 冷却按**该提示自己的等级**线性取值；技能点 = (玩家等级 − 1) − 已用点数，等级由累计完成专辑数经 `level.js` 推出；幽灵队列 `ghostJobs` + `transit[]`（已被幽灵接手）+ `ghostFlying`，`castGhost` / `ghostBusy` / `isTransit` / `flushGhost`；`serialize` / `restore` / `reset` / `clearTransient` 给存档与重开用，`restore` 兼容 v0.7.1 老档的 `hint` 字段；M6 加 `setDemo(on)`（演示期间技能不可用；结束时把演示代劳完成的专辑记为「已计过」但不加累计数） |
 | `src/game/level.js` | 玩家等级曲线（v0.8.0，纯函数） | `needFor(L)` / `albumsForLevel(L)` / `levelOf(count)` / `levelProgress(count)` → `{ level, need, done, left }`；`need(L) = round(3 + 7 × (L − 1) / 35)`，1–3 级各 3 个专辑，34 级起固定 10 个；不碰任何运行状态 |
@@ -639,3 +639,113 @@
 - **2026-12-30 已发版**：tag `v0.9.0`，gitee 私有仓 `dongxu_liu/record-store-rescue`；线上节点 `478909154521259` 就地更新后实开通过（选狂风 → 开新局 → 开场 5.6 s → 进行中、门关回 0、手牌 0、draw call 25、60 fps；控制台 0 条；网络 3 个请求 = 文档 + 平台注入的 page-view 统计 + 水印 `data:` 图）。线上检查时先关掉该页的 `Storage.prototype.setItem`，不覆盖浏览器 profile 里线上站点的存档。
 - **指针锁定状态下的合成点击会先丢锁再派发事件**（这台内置浏览器特有，真实浏览器不会）：这条路径下点画面跳过后会顺带弹暂停面板；跳过本身两轮都验到了（一次跳过、一次没跳过，取决于事件到达时锁还在不在），手牌都保持 0。
 - v0.8.0 遗留的未验项不变：左 Ctrl 下蹲在真实浏览器里未实机验证、`beforeunload` 离开确认未实测、真机触屏未验。
+
+## 19. v0.9.1 技能改名 / 幽灵打工镜头 / 演示镜头收敛（2026-12-30）
+
+用户 2026-12-30 提的三条：四个技能改名、幽灵打工时镜头切到幽灵附近、演示模式镜头只看唱片落点且不上下晃。规则见 `docs/PRD.md` §7 / §8 / §16。本节只记「实际怎么做的」和踩到的坑。
+
+**改动的文件**
+
+| 文件 | 变化 |
+|---|---|
+| `src/index.html` | 技能按钮 `.skill-name` × 4 + `title` × 4、暂停面板 `.skill-title` × 4、`#keysHelp` 的技能一行（旧名「提示① / 提示② / 召唤 / 幽灵」全部换掉） |
+| `src/game/skills.js` | 提示文案改名（`高亮唱片：…` / `高亮货架：…` / `幽灵打工还在忙` / `幽灵打工：…`）；加 `ghostSlot` / `ghostAnchor`（`launchGhost` 里记下小幽灵的停靠点）；新增 `ghostView()` 并在返回对象里暴露；`clearTransient()` 重置 `ghostSlot` |
+| `src/gfx/spirit.js` | 暴露 `position` getter（当前实际位置，不含上下浮动） |
+| `src/config.js` | `DEMO.view` 删掉 `lift` / `minY` / `maxY`，改成 `camY: 1.6`（固定高度）；`SPIRIT.view` 新增 `{ back, up, minY, maxY, lookAhead, posRate, lookRate }` |
+| `src/game/demo.js` | `view()` 视线改成目标槽位点 `slotPoses[s]`，`py` 固定 `DEMO.view.camY`；返回值多带 `posRate` / `lookRate` |
+| `src/main.js` | `applyDemoView` 抽成通用 `applyCineView(dt, view, cam)`（支持 `view.cut` 直接切）；新增 `ghostCam` 平滑状态；主循环 演示 > 幽灵 > 演示空隙（镜头不动）> 玩家 四支；`actions.setEnabled(!demo.running && !ghostV)`；去掉不再用的 `DEMO` import；调试行的技能名、面板提示称呼跟着改 |
+
+**实现要点**
+
+- **技能改名**：`key`（`hint1` / `hint2` / `summon` / `ghost`）、`data-*`、元素 id、存档字段一律不动，只改可见文案。4 个字在 `.skill`（62 px，窄屏 54 px）里分别是 52 px / 48 px，装得下（`verify-v091-a.js` 量过，`verify-v090-d.js` 的六档视口 + 触屏三档 `problems: []`）。
+- **演示镜头**：原先 `demo.view()` 的视线是 `records.poseOf(r)`——正在飞的那张（从地面升到 2.8 m 再降回槽位），镜头跟着上下大摆；镜头 y 又随槽位在 1.0–2.6 m 间变。现在 **y 固定 1.6 m**（`DEMO.view.camY`）、**视线固定为目标槽位点**（`slotPoses[s]`），位置 x/z 随目标槽位切换而移动。平滑系数不变（3.5 / 8）。
+- **幽灵打工镜头**：一开始按「幽灵位置 + 朝店里退 1.5 m」做，实开发现**小幽灵用 `moveRate 3.2` 的 lerp 横穿店铺只要约 0.5 s**，镜头（4.5 /s）追它的瞬时位置永远落后 3–7 m，根本不在幽灵附近。改成：**镜头位置锚在小幽灵的停靠点**（`ghostAnchor` = 槽位正前方 0.57 m，`launchGhost` 里设）再沿目标槽位面法线往店里退 `SPIRIT.view.back` 1.5 m、抬高 `up` 0.45 m（夹 1.0–2.6）；**视线跟小幽灵此刻的位置**（`spirit.position`）。第一帧 `cut: true` 直接切过去（不滑），之后跟着平滑移动。幽灵收工（`spirit.holding` 变 false）后 `ghostView()` 返回 null，主循环回到玩家视角。
+- **镜头接管**：`applyCineView(dt, v, cam)` 统一演示与幽灵的平滑；`cam.init` 为 false 时默认从当前相机位姿起步（不瞬移），`v.cut` 为真则直接取 `v`。接管期间不跑 `player.update`、`actions.setEnabled(false)`（与演示模式一致）。
+
+**踩到的坑**
+
+1. **演示两张唱片之间的 50 ms 空隙会闪回玩家视角**：`demo.running` 为真但 `demo.view()` 返回 `null`（`cur` 已落地、下一张还没起飞）。v0.8.0 的 `applyDemoView` 在这种情况下是「直接 return，镜头不动」；抽成 `demoV ? ... : player.apply()` 之后，这一帧落到「玩家视角」那一支 → 相机跳回玩家一帧再滑回来。修：主循环里加一支「演示进行中但没有 view → 镜头停在原地」，不碰相机也不复位 `demoCam.init`。实拍值：修之前某一帧正好撞上（`view: null`、`cam = 玩家位置`），修之后逐帧 40 个样 **0 次**落在玩家位置。
+2. **幽灵镜头追不上幽灵**（上面已写）：改锚停靠点 + 切镜。
+
+**验收与限制**
+
+- 逐项数值见 `docs/PRD.md` §16；脚本 `tools/verify-v091-a.js` / `-b.js`（实拍）/ `-c.js`（逐帧采样）。
+- 回归：`tools/verify-v090-a.js`、`tools/verify-v090-d.js` 全过；控制台 0 条。`tools/verify-v080-c.js` 里关于演示镜头的部分只采样了 `demo.view()` 的原始数值、没有断言视线对象，仍能跑，但那里的数值已是旧语义（看飞行中的唱片）。
+
+## 20. v0.9.1 追加（2026-12-30 晚）：高亮光柱、高亮边框、重新开始回主菜单
+
+用户 2026-12-30 晚提的三条；规则见 `docs/PRD.md` §7 / §9 / §10 / §17。本节只记实现与踩到的坑。
+
+**改动的文件**
+
+| 文件 | 变化 |
+|---|---|
+| `src/gfx/highlight.js` | 新增 `beams` InstancedMesh（光柱：圆台几何 + 1×64 canvas 渐变贴图，竖直向上），`setRecords` / `hideRecords` 同步；`plane` 从 `PlaneGeometry(1,1)` + `scale` 改成一块 5 个四边形的几何（1 填充 + 4 边框，顶点色 RGBA），新增 `shapePlane(w, h, fillAlpha)`；`setTarget` 里调 `shapePlane`，去掉 `planeMat.opacity` 与 `plane.scale`；`renderOrder` 22；返回 `beams` |
+| `src/config.js` | `HIGHLIGHT` 新增光柱参数（`beamColor / beamBottom / beamTop / beamHeight / beamOpacity`）与边框参数（`frameColor / frameOpacity / frameRatio / frameMin / frameMax`） |
+| `src/main.js` | `restart()` 改为回到没选难度的主菜单（详见下）；`hud.onStart` 没选难度点主按钮只提示「先选一个难度」；`bootSaveDifficulty` 改成可变的 `menuSaveDifficulty`（`restart()` 里清空） |
+| `src/ui/hud.js` | `showStart()`（重新显示 `#start`）；`pickedId` 可以是 `null`：`renderStart` 说明行写「先选一个难度（选好后再点下面的按钮开新局）」，`primaryMode()` 把 `null` 当「继续」（有存档时） |
+
+**实现要点**
+
+- **光柱**：`CylinderGeometry(beamTop, beamBottom, beamHeight, 12, 1, true)` 后 `translate(0, beamHeight/2, 0)`（底在原点）；1×64 的 canvas 渐变（`rgba(255,230,128, 0.42 → 0)`，`CanvasTexture`、sRGB、Linear 过滤、无 mipmap）；实例矩阵只有平移（不跟唱片旋转），所以光柱竖直向上。draw call +1（仅高亮唱片开启时）。
+- **边框**：一开始做成独立的 `frame` 网格（4 条矩形动态刷顶点）时，最坏场景的 draw call 到了 **31**（超 30 的线）——于是把边框并进高亮面片那同一块 `plane` 几何（顶点色带 alpha：three 的 `vertexAlphas` 会在 `color` 属性 itemSize = 4 时启用）。边框色 `#ffdb4d`、alpha 0.95；填充用原来的 `HIGHLIGHT.color` 与该粒度 opacity。几何改成米制后不再用 `scale`（旧脚本里读 `plane.scale` 的断言已不适用；`highlight.plane.visible` 仍可用）。`renderOrder 22` 在编号面片（21）之上。
+- **重新开始 → 主菜单**：`restart()` 顺序——取消开场 / 放弃演示 → 若在暂停面板里只关面板（不调 `setPause(false)`，因为它会请求鼠标锁定）→ `resetWorld()` → `started = false` → `input.exitLock()` → `music.setPaused(true)` → `actions.setEnabled(false)` + `highlight.hideRecords/hideTarget` + 清锁定提示 → `pickedId = null`、`menuSaveDifficulty = null` → `hud.setStartMode({loaded:false})` + `showStart()` + `hud.showStart()`。`started=false` 后主循环整段不跑（玩家不动、不计时、不自动存档），锁定变化的回调因为 `!started` 也不会再弹暂停面板。
+- **没选难度**：`hud.setStartDifficulty({picked: null})` → `renderStart` 四个按钮都不带 `.on`，说明行写「先选一个难度（选好后再点下面的按钮开新局）」；点主按钮走 `hud.onStart('new')` → `main.js` 判断 `!pickedId` 只 `hud.toast('先选一个难度')`。选了难度 → 按钮高亮 + 说明更新 → 再点「进入店铺」走 `startNew(pickedId)`（照旧 `resetWorld` + 播开场）。
+- 开始面板原有的次按钮「重新开始」（有存档时）也会走 `restart()`；此时 `!started`，它只把已选难度清掉（`pickedId = null; showStart()`）。
+
+**踩到的坑**
+
+1. **`vertexColors` 要顶点色带 alpha 才能同时表达填充与边框的不同透明度**：`MeshBasicMaterial` 的 `vertexColors: true` + `color` 属性 itemSize = 4 → three 以 `vertexAlphas` 编进着色器。像素探针验证了边框（alpha 0.95）确实比同区域填充亮得多。
+2. **独立边框网格会把最坏 draw call 顶到 31（超 30 的线）**：合并进填充面片那同一块几何后回到 29–30。
+3. **等别：旧 `plane.scale` 语义没了**：`plane` 现在是米制几何（`scale = 1`）；描/探针要用几何顶点算尺寸，`verify-v091-d.js` 就是这么读的。
+
+**验收与限制**
+
+- 逐项数值见 `docs/PRD.md` §17；脚本 `tools/verify-v091-d.js`（几何 + 材质断言 + 像素探针 + 重新开始全流程）。
+- 回归：`verify-v090-a.js`、`verify-v090-d.js`、`verify-v091-a.js` 全过；`verify-v090-b.js` / `-c.js` 里「重新开始后播开场」那一步已随需求改变，文件头加了「部分过期」横幅。
+
+## 21. v0.9.1 追评（2026-12-30 下午）：幽灵打工、幽灵重塑、暂停面板 tab、通关庆祝与结算
+
+用户 2026-12-30 下午提的 10 条；规则见 `docs/PRD.md` §7 / §10 / §18。本节只记实现与踩到的坑。
+
+**改动的文件**
+
+| 文件 | 变化 |
+|---|---|
+| `src/config.js` | `SKILLS.ghostFlySec` 1.1→1.35、`ghostGapSec` 0.07→0.28；`SPIRIT.moveRate` 3.2→2.2、`holdSec` 1.2→1.6；`HIGHLIGHT` 新增 `recordBorderColor 0xffe066 / recordBorderOpacity 1 / recordBorderW 0.011 / ghostColor 0x4da3ff`；新增 `LEVELFX { color: 0xffd84a, dur: 1.05 }`；新增 `FINALE { orbitSec 6.5, orbitRadius 6.6, orbitHeight 3.3, orbitLookY 1.2, moveSec 0.9, stage: { cam:[0,1.82,2.1], look:[-0.55,1.8,0], spirit:[0.55,1.86,0] }, burstEvery 0.72, faceEvery 0.72, settleDelay 1.4, confetti 170, gravity 7.5 }` |
+| `src/gfx/highlight.js` | `boxes` 几何改成盒体 + 4 条边框并成一块（顶点色 RGBA：盒体 24 顶点 alpha 0.5、边框 96 顶点 alpha 1）；新增 `ghostRec` 蓝框（12 条细盒拼的唱片外框）+ `setGhostTarget(pose) / hideGhostTarget()`，`renderOrder 23` |
+| `src/gfx/spirit.js` | 重写：白布圆头布裙（`LatheGeometry` 22 段 + 下摆 sin 波浪 + 白→浅灰蓝顶点色）+ 两只小球手 + 顶点色脸（`addOval / addArc / addFace` 4 种表情）+ 礼花筒 `popper`；`buildSpirit(face)` 整块重建；`setFace` 换几何、`setPopper / popperTip / snapTo / face / popperOn` |
+| `src/gfx/levelfx.js`（新） | `createLevelFx(gfx)`：平放的 `Torus(0.45, 0.03)` 金色环，1.05 s 内 y 0.22→2.17、scale 0.65→2.25、opacity 0.9→0；`play(x, z)`、`update(dt)`、`active`、`ring` |
+| `src/game/finale.js`（新） | `createFinale({ gfx, spirit, hud, getRows })`：orbit → move → stage 三段；礼花 `InstancedMesh(PlaneGeometry 0.058×0.038, 170)`、`instanceColor` 7 色、重力 7.5；`start(rows)` 加 `body.finale`、`hud.setSettleRows(rows)`；`close()` 清理；`update(dt)` 推进；暴露 `active / done / phase / reset / start / close / update / confetti / particles` |
+| `src/game/skills.js` | `import SLOT_OK`；`ghostCur / ghostAnchor`、`uses = { hint1, hint2, summon, ghost }`；`castGhost` 三段挑片（手牌 → 补齐部分归位专辑 → 随机）；`update` 每帧 `records.poseOf(ghostCur)` → `spirit.snapTo(+0.28)` + `highlight.setGhostTarget`，串行（`ghostFlying===0` 才扣 `ghostGap`）；`landGhost` / `clearTransient` / `flushGhost` 清 `ghostCur` 与蓝框；四个 cast 成功各 `uses.x++`；`recount` 升级调 `onLevelUp(lv)`；`reset / restore` 清零 uses；暴露 `uses / ghostView / ghostBusy` |
+| `src/game/shelf.js`、`src/game/actions.js` | `shelf.stats` 加 `wrongRecords / badPlaces`（`place` 错放计数，`reset / restore` 清零）；`actions` 加 `counts = { pick, place, retrieve, drop }` 与 `resetCounts()` |
+| `src/index.html` | `#pauseBtnTouch` 去掉 `hidden` 常显；`#hudBtns` 加 `#hudSkillBtn`「技能」；`#pausePanel` 改「页头 + `.ptabs` 四 tab + `#tabBody` 四 pane + `.resume-bar`」；新增 `#settlePanel`（`board` / `board-kicker` / `board-title` / `#carveList` / `board-foot` / `#settleClose`） |
+| `src/ui/style.css` | 暂停面板 tab 样式（`.ptabs` / `.tab[hidden]` / 单栏 560 px）；`body:not(.touch) #hudBtns { display:none }`；`#levelUp` 字号 24 px；`body.finale` 收起 HUD 清单；木板背景（横向木板条）+ `#settlePanel .board` + `.carve-list li` clip-path 刻字动画 |
+| `src/ui/hud.js` | options 加 `onSkills / onSettleClose`；`pauseTab / setPauseTab / applyTab`；`#hudSkillBtn` 绑 `onSkills`；`setTouch` 不再切 `pauseBtnTouch.hidden`；`setSettleRows / showSettle / hideSettle / settleShown`（`showSettle` 逐行 `setTimeout(120 + i×200)` 加 `.on`） |
+| `src/main.js` | `import createFinale / createLevelFx`；`levelFx`、`finale`、`openSkillsPanel()`、`settleRows()`（12 行）；hud 选项接 `onSkills / onSettleClose`；`createSkills({ onLevelUp })` → `levelFx.play(player.x, player.z)`；`resetWorld / loadSave` 里 `finale.reset()` + `actions.resetCounts()`；主循环：`inp.pause` 加 `&& !finale.active`、`started && !paused` 里加 `finale.active` 支、完成检测 `if (!finale.done && !demo.running && ok >= recordCount && flights.count()===0) finale.start(settleRows())`、`levelFx.update(dt)`；onLockChange 忽略庆祝期间；`window.__rsr` 暴露 `levelFx / finale` |
+
+**实现要点**
+
+- **幽灵跟唱片**：`ghostCur` 是正在飞的那张；`skills.update` 每帧读 `records.poseOf(ghostCur, tmp)`（当前飞行位姿）→ `spirit.snapTo(tmp.x, tmp.y + 0.28, tmp.z)`（直接贴过去，不用 lerp——唱片 1.35 s 横穿全店，`moveRate` 2.2 的 lerp 追不上）+ `highlight.setGhostTarget(tmp)` 把蓝框套在同一处。串行：`ghostFlying > 0` 时不扣 `ghostGap`，落地后 `ghostGap = ghostGapSec`（0.28）再起下一张。
+- **幽灵挑片**：`castGhost()` 先扫手牌栈（槽位空才选），然后按专辑序找「0 < 已正确归位 < 专辑张数」的专辑、把缺的且可归位的（`state===GROUND && !transit && shelf.isEmpty && !flights.has`）补进队列，余下名额再从可归位地面唱片里做部分洗牌随机抽。`want = ghostCount()` 只限制地面张数。
+- **幽灵建模**：`LatheGeometry` 轮廓上半是球（半径 R、球心在 y=0.02R）、下半外张成布裙到 −2.1R；下摆按 `sin(θ×5)` 做放射 + 上下波浪；顶点色从头顶白渐变到下摆浅灰蓝。手是 `SphereGeometry(R×0.33)` 压扁成 (1, 1.2, 0.82)、放在 (±1.06R, −0.52R, 0.52R)、颜色 `#e2ecf6`（比布身略暗才分得出）。脸是一组平放在 z=1.06R 的顶点色几何：`CircleGeometry`（椭圆眼 / 圆嘴 / 半圆张嘴）与 `RingGeometry` 扇段（弯眼 / 微笑弧），由 `MeshBuilder` 并进身体同一块网格；`setFace` 换表情时 `buildSpirit(face)` 重建整块几何并 `dispose` 旧的。
+- **通关庆祝**：`finale.update(dt)` 接管相机（`orbit` 用 `a0 + smoothstep(t/orbitSec)·2π` 绕 (0,0) 半径 6.6 高 3.3；`move` 0.9 s 从绕店终点平滑到舞台机位；`stage` 固定机位）。`stage` 每 `burstEvery` 秒 `burst()` 从 `spirit.popperTip()` 喷 26–33 片（`next` 环形复用粒子槽），每 `faceEvery` 秒按 `happy / wow / wink / happy` 轮换表情；`updateConfetti` 积分重力与阻力并写 `InstancedMesh` 矩阵；`t >= settleDelay` 时 `hud.showSettle()`。舞台阶段 `spirit.setFace('happy') / setPopper(true) / appear(stageSpirit)` 在建 `move→stage` 那帧做。
+- **结算数据**：`settleRows()` 读 `skills.snapshot()`、`skills.uses`、`actions.counts`、`shelf.stats.wrongRecords / badPlaces`、`elapsedMs`、`difficultyLabel()`、`catalog.recordCount / albums.length`。`showSettle` 每行 `setTimeout(120 + i × 200)` 加 `.on`（`clip-path: inset(0 100% 0 0)` → `inset(0)`，0.42 s steps(10)）；`hideSettle` 清掉计时器。点「收起木板」走 `hud.onSettleClose` → `finale.close()` + `input.requestLock()`。
+- **暂停面板 tab**：`#tabBody .tab[data-tab]` 四个 pane；`applyTab()` 给当前 tab 按钮加 `.on`、别的 pane `hidden = true`；`setPausePanel(open)` 打开时 `applyTab()`。侧边「技能」按钮 `onSkills` → `setPauseTab('skills') + setPause(true)`（暂停时 `setPausePanel(true)` 也会再 `applyTab()`）。
+- **PC / 触屏布局**：`body:not(.touch) #hudBtns { display: none }`（左侧常驻菜单在 PC 不显示）；右上角 `#pauseBtnTouch` 不再按触屏切换显示（PC 也常显，点了走同一个 `onPauseTouch`）。
+
+**踩到的坑**
+
+1. **脸平面放进球体里**：`faceMesh.position.z = R×0.985` 比头部最鼓处 `R×1.0` 靠里 → 平脸中间被鼓起的布面挡在后面，只有两侧的眼睛露出来（微笑 / 张嘴 / 圆嘴都看不见）。挪到 `R×1.06` 后全部可见；随后把脸从「贴图 plane」改成「顶点色几何并进身体网格」，省 1 次 draw call（最坏 31 → 30）。
+2. **`boxes` 的顶点色带 alpha 是两段**：前 24 个顶点（`BoxGeometry` 一份）是盒体、后 96 个（4 条 `BoxGeometry` 各自 24 个）是边框——拼几何时顺序固定（`parts = [box, 上, 下, 右, 左]`），按 `i >= 24` 分色。
+3. **`ghostRec` 是最外层框**：比唱片宽 16 mm、高 16 mm、厚 20 mm，12 条细杆（`gt=0.011`）分三层拼；`renderOrder 23` 在 `plane`（22）之上，`depthTest: false` 半透明 0.95。
+4. **结算木板别画竖线**：初版 `repeating-linear-gradient` 带竖向分隔 → 实拍像表格格子；改成 180° 横向木板条（40 px 亮 / 2 px 暗缝 / 42 px / 84 px / 2 px 暗缝）+ 两条淡木纹。
+5. **暂停面板 tab 化会让老脚本点不到旧按钮**：`#pRestart` 现在在「存档」tab 的 pane 里（默认打开「技能」tab，pane `hidden` → 矩形 0×0）；`verify-v091-d.js` 要先点 `#ptabs button` 「存档」。同理 PC 隐藏了 `#hudBtns`，要验触屏「重开」按钮得先 `hud.setTouch(true)`。
+6. **`window.__rsr` 的调试浮层**：`?debug=1` 下 `#debug` 不在 `body.finale` 的隐藏清单里，通关截图能看到它；正常发布版 `#debug` 本来 `hidden`。
+7. **幽灵的近景取证**：`?debug=1` 保留绘制缓冲，`canvas.toDataURL` / `drawImage(canvas)` 才能拿到 WebGL 画面；截图脚本用 `R.setPause(true)` 把主循环的相机/技能更新冻住，再直接摆相机、隐藏 `#pausePanel`、借 `body.finale` 收起 HUD，最后 `R.gfx.render()` 后用 2D canvas 缩到 960 px 再做 `fetch('/__dump?name=…')` 存盘（不经过上下文 base64）。
+
+**验收与限制**
+
+- 逐项数值见 `docs/PRD.md` §18；脚本 `tools/verify-v092-a.js` / `-b.js` / `-c.js`、`tools/check-calls-v092.js`、出图 `tools/shot-v092-ghost.js` / `tools/shot-v092-stage.js`。
+- 回归：`verify-v091-a.js`、`verify-v090-a.js`、`verify-v091-d.js`（已更新）全过；控制台 0 条。
+- 限制：技能使用次数、错放计数不存档（读档清零，结算按当前会话）；`run_script` 单次 `page.evaluate` 时间过长会超时（出图脚本被拆成两段）；监工审核在「脸并入网格」前做的，合并后视觉一致（重出过截图核对）。

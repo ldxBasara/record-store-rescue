@@ -7,8 +7,8 @@
 //     手里没有唱片也能放；目标槽位被占的那张跳过；幽灵归位的唱片照常计入专辑完成 → 经验。
 // 技能点来自玩家等级（v0.8.0）：每升 1 级给 1 点，points = (等级 − 1) − 已用点数。
 
-import { SKILLS, HAND, DEMO } from '../config.js';
-import { GROUND, IN_HAND } from './state.js';
+import { SKILLS, HAND, DEMO, SPIRIT } from '../config.js';
+import { GROUND, IN_HAND, SLOT_OK } from './state.js';
 import { targetGranularity } from '../gfx/highlight.js';
 import { encodeBytes, decodeUint8 } from '../util/base64.js';
 import { levelProgress } from './level.js';
@@ -16,7 +16,7 @@ import { levelProgress } from './level.js';
 const KEYS = ['hint1', 'hint2', 'summon', 'ghost'];
 const GRAN_LABEL = { row: '层', cell: '专辑格', slot: '槽位' };
 
-export function createSkills({ catalog, state, hand, physics, records, flights, shelf, player, actions, hud, highlight, layout, slots, spirit }) {
+export function createSkills({ catalog, state, hand, physics, records, flights, shelf, player, actions, hud, highlight, layout, slots, spirit, onLevelUp }) {
   const n = catalog.recordCount;
   const sp = layout.slotPoses;
   const level = { hint1: SKILLS.startLevel, hint2: SKILLS.startLevel, summon: SKILLS.startLevel, ghost: SKILLS.startLevel };
@@ -36,6 +36,11 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
   const ghostJobs = []; // { r, fromHand }
   let ghostGap = 0;
   let ghostFlying = 0;
+  let ghostSlot = -1; // 最近一次起飞的唱片要去的槽位（幽灵打工镜头朝哪边看；v0.9.1）
+  const ghostAnchor = new Float32Array(3); // 小幽灵这次要悬停的位置（槽位正前方，v0.9.1 镜头站在它身后）
+  let ghostCur = -1; // 正在被幽灵归位的那张唱片（v0.9.1 追评：一张一张来，小幽灵跟着它、蓝框套着它）
+  // 技能使用次数（v0.9.1 追评：通关结算用）
+  const uses = { hint1: 0, hint2: 0, summon: 0, ghost: 0 };
   const transit = new Uint8Array(n); // 1 = 幽灵已接手（state 还没变，但已经不在物理世界 / 正在飞）
 
   const cand = [];
@@ -108,8 +113,11 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     ghostJobs.length = 0;
     ghostGap = 0;
     ghostFlying = 0;
+    ghostSlot = -1;
+    ghostCur = -1;
     transit.fill(0);
     if (spirit) spirit.hide();
+    if (highlight) highlight.hideGhostTarget();
   }
 
   /** 提示①：金色透视地上所有同专辑的唱片 */
@@ -128,7 +136,8 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     hint1Album = a;
     show.hint1 = hintDur('hint1');
     cdMax.hint1 = cd.hint1 = hintCd('hint1');
-    say(`提示①：地上有 ${m} 张 ${catalog.albums[a].label} 的唱片`);
+    say(`高亮唱片：地上有 ${m} 张 ${catalog.albums[a].label} 的唱片`);
+    uses.hint1++;
     return true;
   }
 
@@ -142,7 +151,8 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     show.hint2 = hintDur('hint2');
     cdMax.hint2 = cd.hint2 = hintCd('hint2');
     const g = targetGranularity(level.hint2);
-    say(`提示②：${actions.describe(hand.top())} 该去「${GRAN_LABEL[g]}」`);
+    say(`高亮货架：${actions.describe(hand.top())} 该去「${GRAN_LABEL[g]}」`);
+    uses.hint2++;
     return true;
   }
 
@@ -187,6 +197,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     cdMax.summon = cd.summon = summonCd();
     hud.setHand(hand); // 手牌栈变了，重画手牌栏
     say(`召唤了 ${take} 张 ${catalog.albums[a].label}`);
+    uses.summon++;
     return true;
   }
 
@@ -211,6 +222,14 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
   function landGhost(r) {
     transit[r] = 0;
     ghostFlying--;
+    if (ghostCur === r) ghostCur = -1;
+    ghostGap = SKILLS.ghostGapSec; // 两张之间停一下（v0.9.1 追评：一张一张来）
+    if (highlight) highlight.hideGhostTarget();
+    if (spirit && ghostSlot === r) {
+      // 落地后小幽灵停在槽位正前方
+      const fp = frontPose(r, DEMO.frontDist + 0.25, sp[r * 7 + 1] + 0.18, tmp);
+      spirit.setTarget(fp[0], fp[1], fp[2]);
+    }
     const res = shelf.place(r, r);
     if (res) {
       slots.setSlot(r, 'ok');
@@ -261,11 +280,16 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       slotPose(r, new Float32Array(7)),
     ];
     ghostFlying++;
+    ghostSlot = r;
+    ghostCur = r;
     flights.startPath(r, start, pts, DEMO.fracs, SKILLS.ghostFlySec, () => landGhost(r), DEMO.rotEnd);
     if (spirit) {
       // 小幽灵跟着这一张飞到目标槽位正前方
       const fp = frontPose(r, DEMO.frontDist + 0.25, y + 0.18, tmp);
       spirit.setTarget(fp[0], fp[1], fp[2]);
+      ghostAnchor[0] = fp[0];
+      ghostAnchor[1] = fp[1];
+      ghostAnchor[2] = fp[2];
     }
     return true;
   }
@@ -284,7 +308,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       return false;
     }
     if (ghostJobs.length || ghostFlying > 0) {
-      say('幽灵还在忙');
+      say('幽灵打工还在忙');
       return false;
     }
     const picked = [];
@@ -293,18 +317,34 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       const r = hand.stack[i];
       if (shelf.isEmpty(r) && !transit[r]) picked.push({ r, fromHand: true });
     }
-    // 2) 地上的：随机挑 want 张（目标槽位是空的、没在被别的飞行占用）
+    // 2) 地上的（v0.9.1 追评优先级）：先补齐「玩家已经摆上一部分」的专辑，然后才随机
     const want = ghostCount();
-    const pool = [];
-    for (let r = 0; r < n; r++) {
-      if (state[r] === GROUND && !transit[r] && shelf.isEmpty(r) && !flights.has(r)) pool.push(r);
+    let left = want;
+    const eligible = (r) => state[r] === GROUND && !transit[r] && shelf.isEmpty(r) && !flights.has(r);
+    for (let a = 0; a < catalog.albums.length && left > 0; a++) {
+      const album = catalog.albums[a];
+      let placedOk = 0;
+      for (let k = 0; k < album.size; k++) if (state[album.first + k] === SLOT_OK) placedOk++;
+      if (placedOk === 0 || placedOk >= album.size) continue; // 没开始摆 / 已经集齐的都不算「补齐」
+      for (let k = 0; k < album.size && left > 0; k++) {
+        const r = album.first + k;
+        if (!eligible(r)) continue;
+        picked.push({ r, fromHand: false });
+        transit[r] = 1; // 先占位，随机那一轮不会重复挑到
+        left--;
+      }
     }
-    for (let i = 0; i < want && i < pool.length; i++) {
-      const j = i + Math.floor(Math.random() * (pool.length - i));
-      const t = pool[i];
-      pool[i] = pool[j];
-      pool[j] = t;
-      picked.push({ r: pool[i], fromHand: false });
+    // 3) 剩下的名额随机
+    if (left > 0) {
+      const pool = [];
+      for (let r = 0; r < n; r++) if (eligible(r)) pool.push(r);
+      for (let i = 0; i < left && i < pool.length; i++) {
+        const j = i + Math.floor(Math.random() * (pool.length - i));
+        const t = pool[i];
+        pool[i] = pool[j];
+        pool[j] = t;
+        picked.push({ r: pool[i], fromHand: false });
+      }
     }
     if (picked.length === 0) {
       say('没有可以归位的唱片');
@@ -321,13 +361,39 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       spirit.appear(a[0], a[1], a[2]);
     }
     const handCount = picked.filter((p) => p.fromHand).length;
-    say(handCount > 0 ? `幽灵出动：手里 ${handCount} 张 + 地上 ${picked.length - handCount} 张` : `幽灵出动：地上 ${picked.length} 张`);
+    say(handCount > 0 ? `幽灵打工：手里 ${handCount} 张 + 地上 ${picked.length - handCount} 张` : `幽灵打工：地上 ${picked.length} 张`);
+    uses.ghost++;
     return true;
   }
 
+  /**
+   * 幽灵打工镜头（v0.9.1）：小幽灵在场时镜头该站哪、该看哪。
+   *   · 位置 = 小幽灵的停靠点（目标槽位正前方）再往店里退 SPIRIT.view.back 米、抬高 up（夹在 minY / maxY）——
+   *     小幽灵横穿店铺的速度很快（3.2 /s 的 lerp），镜头追它的瞬时位置永远落后；站在它要落脚的槽位前就稳了。
+   *   · 视线 = 小幽灵此刻的实际位置（看它飞过来、干活）。
+   *   · cut = true：开始那一帧直接切过去（「镜头切到幽灵附近」），之后跟着平滑移动。
+   * 幽灵不在了返回 null（镜头交还玩家）。
+   */
+  function ghostView() {
+    if (!spirit || !spirit.holding || ghostSlot < 0) return null;
+    const v = SPIRIT.view;
+    const p = spirit.position;
+    const face = layout.faces[layout.slotFace[ghostSlot]];
+    return {
+      px: ghostAnchor[0] + face.n[0] * v.back,
+      py: Math.min(v.maxY, Math.max(v.minY, ghostAnchor[1] + v.up)),
+      pz: ghostAnchor[2] + face.n[2] * v.back,
+      lx: p.x,
+      ly: p.y,
+      lz: p.z,
+      posRate: v.posRate,
+      lookRate: v.lookRate,
+      cut: true,
+    };
+  }
+
   /** 给某个技能加 1 级；点数不够或已满级返回 false */
-  function upgrade(which) {
-    if (!KEYS.includes(which)) return false;
+  function upgrade(which) {    if (!KEYS.includes(which)) return false;
     if (points() <= 0 || level[which] >= SKILLS.max[which]) return false;
     level[which]++;
     spent++;
@@ -346,7 +412,10 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     if (add === 0) return;
     everCount += add;
     const lv = levelProgress(everCount).level;
-    if (lv > playerLevel) hud.levelUp(lv); // 准星下方白字「升级，技能点+1」
+    if (lv > playerLevel) {
+      hud.levelUp(lv); // 准星下方白字「升级，技能点+1」
+      if (onLevelUp) onLevelUp(lv); // v0.9.1 追评：角色周围升起特效圈
+    }
     playerLevel = lv;
   }
 
@@ -386,6 +455,10 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     castGhost,
     /** 幽灵正在忙（有排队或正在飞的） */
     ghostBusy,
+    /** 幽灵打工镜头（v0.9.1）：幽灵在场时镜头该站哪 / 该看哪；不在场返回 null */
+    ghostView,
+    /** 本局四个技能各用了多少次（v0.9.1 追评：结算界面用） */
+    uses,
     /** 某张唱片是否已被幽灵接手（演示 / 其它技能要跳过它） */
     isTransit: (r) => transit[r] === 1,
     /** 强制把幽灵正在飞的那几张立刻落位、清掉队列（强制存档前调用，保证存档里没有半空的唱片） */
@@ -401,7 +474,9 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
           landGhost(r);
         }
       }
+      ghostCur = -1;
       if (spirit) spirit.hide();
+      if (highlight) highlight.hideGhostTarget();
     },
     /**
      * 演示模式开关（M6）：开着时技能不可用、按钮显示为不可用；
@@ -423,13 +498,17 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
       if (!demoOn) recount(); // 有新专辑完成 → 累计数 +1，可能升级
       for (const k of KEYS) cd[k] = Math.max(0, cd[k] - dt);
 
-      // 幽灵：按间隔一张张起飞
+      // 幽灵（v0.9.1 追评）：一张一张来；小幽灵跟着正在归位的那张唱片走，并用蓝框套住它
+      if (ghostCur >= 0) {
+        records.poseOf(ghostCur, tmp);
+        // 幽灵贴着正在飞的那张唱片上方（直接贴过去：唱片 1.35 s 横穿全店，lerp 追不上）
+        if (spirit) spirit.snapTo(tmp[0], tmp[1] + 0.28, tmp[2]);
+        if (highlight) highlight.setGhostTarget(tmp);
+      }
       if (ghostJobs.length) {
-        ghostGap -= dt;
-        while (ghostGap <= 0 && ghostJobs.length) {
-          const job = ghostJobs.shift();
-          launchGhost(job);
-          ghostGap += SKILLS.ghostGapSec;
+        if (ghostFlying === 0) {
+          ghostGap -= dt;
+          if (ghostGap <= 0) launchGhost(ghostJobs.shift());
         }
       } else if (ghostFlying === 0 && spirit && spirit.holding) {
         spirit.release(); // 全部落地：小幽灵停一会儿再淡出
@@ -479,6 +558,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     /** 读档 / 重开时复位（M5 用） */
     reset() {
       for (const k of KEYS) level[k] = SKILLS.startLevel;
+      uses.hint1 = uses.hint2 = uses.summon = uses.ghost = 0;
       spent = 0;
       everDone.fill(0);
       everCount = 0;
@@ -498,6 +578,7 @@ export function createSkills({ catalog, state, hand, physics, records, flights, 
     },
     /** 读档：恢复等级 / 点数 / 累计标记；冷却与高亮清零。字段不合法就退回默认值；兼容 v0.7.1 的老形状（hint） */
     restore(data) {
+      uses.hint1 = uses.hint2 = uses.summon = uses.ghost = 0;
       const lv = (v, max) => (Number.isInteger(v) && v >= SKILLS.startLevel && v <= max ? v : SKILLS.startLevel);
       const old = data && Number.isInteger(data.hint) ? data.hint : null; // 老档：提示① ② 共用一个等级
       level.hint1 = lv(data && data.hint1 !== undefined ? data.hint1 : old, SKILLS.max.hint1);
