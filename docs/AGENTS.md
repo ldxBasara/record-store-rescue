@@ -49,7 +49,7 @@
 - 再次打开：`06f63c59-aa38-48be-9051-0249dce9567f`
 - 全局标签：需求 `f503813d-0d00-4aa3-b355-c1f2e3f14aa0`；文档 `f6abc287-4d68-4d7f-a60f-e0bd074656b8`；前端 `ba4deea5-998c-4d64-bb09-f85e6231e1c2`；另有全局的 性能 / 画面 / 功能 三个标签，完整 id 用 `GET /api/labels?projectId=<项目>` 查
 - 文档：PRD `5007e418-85fb-4651-bc49-5fdab38def0c`；PLAN `60415d17-7544-423c-8f2f-c0e0d79f7065`；ARCHITECTURE `b1d3d805-76f3-4f79-a5a7-3d28b435f73d`；CHANGELOG `83c523b3-3609-4130-bff2-8279c0241dad`；本手册 `be805b80-6c6f-4e2a-afab-94b7d1fb3004`（2026-12-30 起标题带 **v0.9.0**，内容与本地 `docs/*.md` 逐字一致，回读核对过）
-- gitee 远端：`git@gitee.com:dongxu_liu/record-store-rescue.git`（**私有仓，2026-12-30 新建**；分支 `master`，tag `v0.9.0`、`v0.9.1`（2026-12-30 15:18 发版，commit `10d23cb`）；建仓走 gitee API + 钥匙串 `repo-manager` token，推代码走 SSH）
+- gitee 远端（`origin`）：`git@gitee.com:dongxu_liu/record-store-rescue.git`（**2026-12-30 新建，同日改为公开**；分支 `master`，tag `v0.9.0`、`v0.9.1`；建仓走 gitee API + 钥匙串 `repo-manager` token，推代码走 SSH）；GitHub 远端（`github`）：`git@github.com:ldxBasara/record-store-rescue.git`（**公开仓，2026-12-30 新建**；`gh` 登录账号 `ldxBasara`，SSH key 已绑定；推送 `git push github master` + `git push github --tags`）；许可证 **MIT**（`LICENSE`）
 - 线上部署：`https://record-store-rescue.space.mcode.cn`（节点 `478909154521259`，2026-12-29 首次发布、同日就地更新过一次，**2026-12-30 就地更新为 v0.9.0，同日 15:18 又就地更新为 v0.9.1**；托管平台会注入一条 page-view 统计请求与水印 `data:` 图，本地产物本身 0 外部请求）
 
 ## 4. 文档同步

@@ -7,6 +7,7 @@
 按用户要求更新「项目说明」，写明：这是一个**类图书整理游戏**，**仅用于学习交流**，以 **MIT 许可证**开源，由 **Minimax m4** 与 **DeepSeek V4.1 Flash 1214** 联合制作。
 
 - 改动：`README.md` 开头加「项目说明」一段、末尾加「许可与制作」一节；新增 `LICENSE`（MIT，Copyright (c) 2026 dongxu_liu）；`package.json` 加 `"license": "MIT"` 并更新 `description`；面板项目描述与 gitee 仓库简介同步。
+- 2026-12-30 同日：gitee 仓库改为**公开**；commit `395a2ac`（v0.9.2 + 项目说明/MIT）已推送 gitee `master`；新建 **GitHub 公开仓** `ldxBasara/record-store-rescue`（remote `github`，推送 `master` 与 tag `v0.9.0`、`v0.9.1`；主页指向线上试玩，topics: threejs / rapier / webgl / game / single-file-html）。
 - 未动代码 / 产物 / 线上页面（线上仍是 v0.9.1）；v0.9.2 代码改动仍未 commit、未发版。
 
 ## v0.9.2 幽灵打工不再抢镜头 + 面朝货架 + 玩家步数（2026-12-30，未发版）
